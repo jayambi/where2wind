@@ -1,1 +1,1 @@
-''' pull data form open-meteo '''
+"""pull data form open-meteo"""
