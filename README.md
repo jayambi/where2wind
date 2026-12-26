@@ -1,10 +1,10 @@
 # where2wind.com
 
 Find places around you (or anywhere) that match your desired wind conditions.
-- For all Paragliders, 
-- Wind- and Kitesurfers, 
+- For all Paragliders 
+- Wind- and Kite surfers 
 - Drone enthusiasts 
-- and anyone else intreseted in windconditions  
+- and anyone else intreseted in wind conditions  
 
 where2wind is a website that lets you search for locations by wind instead of looking up the wind for a location. 
 It is a school project for the course "Geoinformations Systeme" at FHGR.
