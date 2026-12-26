@@ -43,22 +43,6 @@ Results are shown on the map.
 - **Database:** None for now
 - **Wind Data:** Open Meteo 
 
-
-### Installation
-
-```bash
-git clone https://github.com/jayambi/where2wind.git
-cd where2wind
-
-
-## Project structure
-
-```text
-where2wind/
-└── README.md
-```
-
-
 ## Team
 
 - Jay (the noob)
