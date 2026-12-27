@@ -1,0 +1,12 @@
+# General
+matplotlib
+numpy
+scipy
+sympy
+
+# MeteoSwiss forecast data
+earthkit-data>=1.0,<2
+meteodata-lab>=0.8.2,<0.9
+
+# Jupyter notebooks
+ipykernel>=7.4,<8
