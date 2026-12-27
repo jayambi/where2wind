@@ -6,3 +6,9 @@ env/
 ENV/
 .virtualenv/
 pyvenv.cfg
+.vscode/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pycache
