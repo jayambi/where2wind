@@ -18,9 +18,10 @@ It is a school project for the course "Geoinformations Systeme" at FHGR.
 - Show wind details for a selected place
 
 Optional if we have time:
-- Choose if it has to be on water or not.
+- Choose if it has to be on water or not. [because](https://www.youtube.com/watch?v=2s4slliAtQU)
 - show map with wind Vectorfield. 
 - get forecast for next day planning.
+- Top 10 windiest places in the World
 
 ## How it works
 
@@ -35,20 +36,61 @@ Results are shown on the map.
 - recomend places around desired area.
 - get rich
 
+
+## Architecture
+
+```mermaid
+flowchart TD
+    subgraph client["Browser"]
+        ui["Search form + Leaflet map<br/>HTML, CSS, JavaScript"]
+    end
+
+    subgraph vps["VPS"]
+        proxy["Reverse proxy<br/>HTTPS"]
+        subgraph docker["Docker container"]
+            api["FastAPI<br/>main.py"]
+            static["Static files<br/>app/static"]
+            search["Search and scoring<br/>search.py"]
+            wind["Wind data + cache<br/>wind.py"]
+        end
+    end
+
+    subgraph external["External services"]
+        meteo["Open-Meteo API"]
+        osm["OpenStreetMap tiles"]
+    end
+
+    subgraph deploy["GitHub"]
+        pr["Pull request"] --> ci["CI: Ruff + pytest"]
+        ci --> main["main branch"]
+    end
+
+    ui -->|"location, wind from/to,<br/>direction, radius"| proxy
+    proxy --> api
+    api --> static
+    api --> search
+    search --> wind
+    wind -->|"forecast request"| meteo
+    ui -->|"map images"| osm
+    main -->|"pull + rebuild"| docker
+    linkStyle default stroke:blue, stroke-width:6px 
+```
+
 ## Tech stack
 
 - **Frontend:** HTML, CSS, JS 
 - **Map library:** Leaflet and OpenStreetMap
 - **Backend:** Python with FastAPI
 - **Database:** None for now
-- **Wind Data:** Open Meteo 
+- **Wind Data:** Open Meteo or Swiss Meteo? 
 
 ## Team
 
 - Jay (the noob)
 - Flo (super mega developer)
+- Johny (Ultra web hosting specialist)
 
 
 ## License
 
-Thanks to OpenStreetMap and Open Meteo.
+Thanks to OpenStreetMap, SwissMeteo and OpenMeteo.
