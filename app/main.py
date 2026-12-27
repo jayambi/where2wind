@@ -23,5 +23,3 @@ def test_query(q: str = ""):
         "wind_speed": 13,
         "message": f"Test-Antwort für '{q}'",
     }
-
-
