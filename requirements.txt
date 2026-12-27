@@ -3,6 +3,8 @@ matplotlib
 numpy
 scipy
 sympy
+pathlib
+fastapi[standard]
 
 # MeteoSwiss forecast data
 earthkit-data>=1.0,<2

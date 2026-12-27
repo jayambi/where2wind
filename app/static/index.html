@@ -9,10 +9,27 @@
 	</script>
 </head>
 <body>
+	<form id="search-form">
+		<input id="query" type="text" placeholder="Ort eingeben...">
+		<button type="submit">Abfragen</button>
+	</form>
+	<pre id="result"></pre>
+
 	<div id="map" style="height: 400px"></div>
 	<script type="module">
 		import {LeafletMap, TileLayer} from 'leaflet';
 		// the map code goes here
+
+		const form = document.getElementById('search-form');
+		const input = document.getElementById('query');
+		const result = document.getElementById('result');
+
+		form.addEventListener('submit', async (e) => {
+			e.preventDefault();
+			const res = await fetch(`/api/test?q=${encodeURIComponent(input.value)}`);
+			const data = await res.json();
+			result.textContent = JSON.stringify(data, null, 2);
+		});
 	</script>
 </body>
 </html>
