@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, master]
 
 permissions:
   contents: write
@@ -31,3 +31,29 @@ jobs:
       - run: ruff check
       - run: ruff format --check
       - run: python -m pytest test/
+
+  # After a push to main passes ruff and pytest, deploy that commit to where2wind.com.
+  # DEPLOY_SSH_KEY can only ask the server to deploy a commit that is on main:
+  # the server fetches it from GitHub itself, builds it and health-checks it before
+  # it goes live. A release that fails the check never replaces the running site.
+  deploy:
+    needs: ruff-and-tests
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to where2wind.com
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: 194.126.200.105
+          DEPLOY_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL+R6OnsrSQBpUalfUoOn18egDpqmpLpoCB1HnPJCjf0
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "$DEPLOY_HOST $DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "w2w-deploy@$DEPLOY_HOST" "$GITHUB_SHA"
