@@ -51,7 +51,7 @@ flowchart TD
             api["FastAPI<br/>main.py"]
             static["Static files<br/>app/static"]
             search["Search and scoring<br/>search.py"]
-            wind["Wind data + cache<br/>wind.py"]
+            wind["Wind data <br/>wind.py"]
         end
     end
 
@@ -82,7 +82,7 @@ flowchart TD
 - **Map library:** Leaflet and OpenStreetMap
 - **Backend:** Python with FastAPI
 - **Database:** None for now
-- **Wind Data:** Open Meteo or Swiss Meteo? 
+- **Wind Data:** Swiss Meteo
 
 ## Team
 
@@ -93,4 +93,4 @@ flowchart TD
 
 ## License
 
-Thanks to OpenStreetMap, SwissMeteo and OpenMeteo.
+Thanks to Leaflet and OpenStreetMap and Swiss Meteo
