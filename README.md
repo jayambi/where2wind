@@ -1,6 +1,6 @@
 # where2wind.com
 
-Find places around you (or anywhere) that match your desired wind conditions.
+Find places around you (or anywhere) in Switzerlan that match your desired wind conditions.
 - For all Paragliders 
 - Wind- and Kite surfers 
 - Drone enthusiasts 
@@ -21,7 +21,7 @@ Optional if we have time:
 - Choose if it has to be on water or not. [because](https://www.youtube.com/watch?v=2s4slliAtQU)
 - show map with wind Vectorfield. 
 - get forecast for next day planning.
-- Top 10 windiest places in the World
+- Top 10 windiest/calmest places in Switzerland
 
 ## How it works
 
