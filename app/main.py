@@ -2,11 +2,15 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.wind import WindDataHandler as wdh
+from test.filter import (
+    filter_data,  # Maybe we should change this to a class later? #TODO: Flo
+)
 
 windData = wdh(debug=True)
 
@@ -65,9 +69,37 @@ def user_request(
 
     # Always floor to the next smaller full hour (e.g. 13:45 -> 13:00)
     requested_time = raw_time.replace(minute=0, second=0, microsecond=0)
-    widndata = windData.get_wind_data_in_radius(
-        requested_time, latitude, longitude, radius
-    )
+
+    raw = windData.get_wind_data(requested_time)
+    # i did none as fallback if there is no data :) just discard the request
+    if raw is None or latitude is None or longitude is None or radius is None:
+        points = []
+    else:
+        # Call filter_data with the given params from frontend, and dat is the cached from windDataHandler not grib path
+        arr = filter_data(
+            data_source=raw,
+            center=np.array([latitude, longitude]),
+            radius=radius,
+            max_kmh=wind_speed_max if wind_speed_max is not None else 999.0,
+            min_kmh=wind_speed_min if wind_speed_min is not None else 0.0,
+            wind_dir=wind_direction if wind_direction is not None else 0.0,
+            wind_dev=(
+                wind_direction_deviation
+                if wind_direction_deviation is not None
+                else 180.0
+            ),
+        )
+        points = [
+            {
+                "lon": float(lon),
+                "lat": float(lat),
+                "speed_kmh": round(float(speed), 1),
+                "speed_ms": round(float(speed) / 3.6, 2),
+                "direction_deg": round(float(direction), 1),
+            }
+            for lon, lat, speed, direction in arr
+        ]
+
     return {
         "params": {
             "current_time": current_time,
@@ -81,5 +113,5 @@ def user_request(
             "wind_speed_max": wind_speed_max,
             "radius": radius,
         },
-        "data": widndata,
+        "data": points,
     }
