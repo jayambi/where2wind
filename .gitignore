@@ -12,3 +12,5 @@ __pycache__/
 *.pyo
 *.pyd
 *.pycache
+*.grib2
+ruff.toml
