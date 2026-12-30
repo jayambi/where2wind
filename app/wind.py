@@ -34,9 +34,7 @@ class WindDataHandler:
     def start(self, refresh_interval: int = 30) -> None:
         """Start the periodic background refresh task (must be called inside a running event loop)."""
         if self._update_task is None or self._update_task.done():
-            self._update_task = asyncio.create_task(
-                self._update_routine(refresh_interval)
-            )
+            self._update_task = asyncio.create_task(self._update_routine(refresh_interval))
             if self.debug:
                 print(f"Started wind data update task (every {refresh_interval} min).")
 
@@ -147,9 +145,7 @@ class WindDataHandler:
                 print("Error fetching wind data:", e, flush=True)
             return False
 
-    async def _update_routine(
-        self, refresh_interval: int = 30, retry_interval: int = 1
-    ) -> None:
+    async def _update_routine(self, refresh_interval: int = 30, retry_interval: int = 1) -> None:
         """Internal routine to periodically update wind data in a worker thread."""
         try:
             while True:
@@ -162,9 +158,7 @@ class WindDataHandler:
                         )
                     await asyncio.sleep(retry_interval * 60)
                 else:
-                    await asyncio.sleep(
-                        refresh_interval * 60
-                    )  # Convert minutes to seconds
+                    await asyncio.sleep(refresh_interval * 60)  # Convert minutes to seconds
         except asyncio.CancelledError:
             if self.debug:
                 print("Wind data update routine cancelled.", flush=True)
@@ -189,9 +183,7 @@ class WindDataHandler:
             if time_query.tzinfo is not None:
                 time_query = time_query.astimezone(self.tz)
             # Round down to full hour since ICON-CH1 is hourly
-            key = time_query.replace(minute=0, second=0, microsecond=0).strftime(
-                self.TIME_FORMAT
-            )
+            key = time_query.replace(minute=0, second=0, microsecond=0).strftime(self.TIME_FORMAT)
             if self.debug:
                 print("Querying wind data with key:", key)
         else:
@@ -235,12 +227,7 @@ class WindDataHandler:
         # Fast bounding-box pre-filter before exact Haversine calculation
         lat_margin = radius_m / 111000.0
         lon_margin = radius_m / (111000.0 * max(np.cos(np.radians(lat)), 1e-6))
-        bbox_mask = (
-            (lats >= lat - lat_margin)
-            & (lats <= lat + lat_margin)
-            & (lons >= lon - lon_margin)
-            & (lons <= lon + lon_margin)
-        )
+        bbox_mask = (lats >= lat - lat_margin) & (lats <= lat + lat_margin) & (lons >= lon - lon_margin) & (lons <= lon + lon_margin)
         bbox_idx = np.flatnonzero(bbox_mask)
         if bbox_idx.size == 0:
             return []
@@ -254,10 +241,7 @@ class WindDataHandler:
 
         dlat = lat2 - lat1
         dlon = lon2 - lon1
-        a = (
-            np.sin(dlat / 2.0) ** 2
-            + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0) ** 2
-        )
+        a = np.sin(dlat / 2.0) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0) ** 2
         distances_m = 2.0 * earth_radius_m * np.arcsin(np.sqrt(a))
 
         in_radius = distances_m <= radius_m
@@ -282,7 +266,5 @@ class WindDataHandler:
                 "speed_kmh": round(float(sp) * 3.6, 1),
                 "direction_deg": round(float(di), 1),
             }
-            for la, lo, dist, sp, di in zip(
-                lat_vals, lon_vals, selected_dist, speed_vals, dir_vals
-            )
+            for la, lo, dist, sp, di in zip(lat_vals, lon_vals, selected_dist, speed_vals, dir_vals)
         ]

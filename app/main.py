@@ -59,15 +59,11 @@ def user_request(
     if target_time is not None:
         raw_time = target_time
     else:
-        raw_time = current_time + timedelta(
-            hours=hour_offset if hour_offset is not None else 0
-        )
+        raw_time = current_time + timedelta(hours=hour_offset if hour_offset is not None else 0)
 
     # Always floor to the next smaller full hour (e.g. 13:45 -> 13:00)
     requested_time = raw_time.replace(minute=0, second=0, microsecond=0)
-    widndata = windData.get_wind_data_in_radius(
-        requested_time, latitude, longitude, radius
-    )
+    widndata = windData.get_wind_data_in_radius(requested_time, latitude, longitude, radius)
     return {
         "params": {
             "current_time": current_time,
