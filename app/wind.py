@@ -3,7 +3,7 @@
 import asyncio
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -47,7 +47,7 @@ class WindDataHandler:
             self._update_task = None
             if self.debug:
                 print("Stopped wind data update task.")
-        
+
     def _get_latest_ref_time(self) -> datetime:
         """Query STAC metadata (without downloading GRIB files) for the latest complete ref_time (UTC)."""
         req = ogd_api.Request(
@@ -61,9 +61,7 @@ class WindDataHandler:
         match = re.search(r"-(\d{12})-", url)
         if not match:
             raise ValueError(f"Could not parse ref_time from asset URL: {url}")
-        return datetime.strptime(match.group(1), "%Y%m%d%H%M").replace(
-            tzinfo=timezone.utc
-        )
+        return datetime.strptime(match.group(1), "%Y%m%d%H%M").replace(tzinfo=UTC)
 
     def _get_all_wind_data(self) -> bool:
         """Fetch all wind data from the OGD API and update the cache if new data is available.
@@ -85,7 +83,10 @@ class WindDataHandler:
                 return False
 
             if self.debug:
-                print(f"Downloading 34h wind data (ref_time={latest_ref_time})...", flush=True)
+                print(
+                    f"Downloading 34h wind data (ref_time={latest_ref_time})...",
+                    flush=True,
+                )
 
             # Request Construction for U and V wind components at 10 meters
             # be aware!! these are 34 lead times!!!!
@@ -161,7 +162,9 @@ class WindDataHandler:
                         )
                     await asyncio.sleep(retry_interval * 60)
                 else:
-                    await asyncio.sleep(refresh_interval * 60)  # Convert minutes to seconds
+                    await asyncio.sleep(
+                        refresh_interval * 60
+                    )  # Convert minutes to seconds
         except asyncio.CancelledError:
             if self.debug:
                 print("Wind data update routine cancelled.", flush=True)
@@ -169,19 +172,19 @@ class WindDataHandler:
 
     def get_available_times(self) -> list[str]:
         """Return all cached timestamp keys (e.g. '28.12.26-17:00'). -> set with TIME_FORMAT"""
-        
+
         return list(self.grid2_dict.keys())
 
     def get_wind_data(self, time_query: str | datetime) -> dict | None:
         """Query cached wind data by timestamp string ('DD.MM.YY-HH:00') or datetime -> it gets round down to the nearest full hour :)
-        
+
         Args:
             time_query (str | datetime): The timestamp to query.
 
         Returns:
             dict | None: The cached wind data for the given timestamp, or None if not found.
         """
-        
+
         if isinstance(time_query, datetime):
             if time_query.tzinfo is not None:
                 time_query = time_query.astimezone(self.tz)
@@ -199,7 +202,7 @@ class WindDataHandler:
             print("Retrieved wind data:", result)
         return result
 
-# more or less for fun :) not used
+    # more or less for fun :) not used
     def get_wind_data_in_radius(
         self,
         time_query: str | datetime,
@@ -251,7 +254,10 @@ class WindDataHandler:
 
         dlat = lat2 - lat1
         dlon = lon2 - lon1
-        a = np.sin(dlat / 2.0) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0) ** 2
+        a = (
+            np.sin(dlat / 2.0) ** 2
+            + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2.0) ** 2
+        )
         distances_m = 2.0 * earth_radius_m * np.arcsin(np.sqrt(a))
 
         in_radius = distances_m <= radius_m
@@ -280,4 +286,3 @@ class WindDataHandler:
                 lat_vals, lon_vals, selected_dist, speed_vals, dir_vals
             )
         ]
-    
