@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 from earthkit.data import config
 from meteodatalab import grib_decoder, ogd_api
 from meteodatalab.operators import wind
@@ -53,26 +52,3 @@ with open(GRIB_FILE, "wb") as f:
     grib_decoder.save(speed, f)
     grib_decoder.save(wind.direction(u, v), f)
 print("Gespeichert:", GRIB_FILE)
-
-speed = wind.speed(u, v)
-
-# Erstes Ensemble-Mitglied auswählen
-speed = speed.isel(eps=0).squeeze()
-
-plt.figure(figsize=(14, 9))
-
-plt.scatter(
-    speed.lon.values,
-    speed.lat.values,
-    c=speed.values * 3.6,
-    cmap="turbo",
-    s=1,
-    vmin=0,
-    vmax=60,
-)
-
-plt.colorbar(label="Windgeschwindigkeit [km/h]")
-plt.xlabel("Longitude")
-plt.ylabel("Latitude")
-plt.title("MeteoSchweiz ICON-CH1 – Wind 10 m über Grund")
-plt.show()
