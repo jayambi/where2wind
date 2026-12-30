@@ -34,7 +34,6 @@ def read_index():
 def test_query(q: str = ""):
 
     windData._get_all_wind_data()
-    wind_data = windData.get_wind_data(q)
     times = windData.get_available_times()
     return {
         "query": q,

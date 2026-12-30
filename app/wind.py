@@ -142,7 +142,7 @@ class WindDataHandler:
                 )
             return True
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             if self.debug:
                 print("Error fetching wind data:", e, flush=True)
             return False
