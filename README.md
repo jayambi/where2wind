@@ -1,6 +1,6 @@
 # where2wind.com
 
-Find places around you (or anywhere) that match your desired wind conditions.
+Find places around you (or anywhere) in Switzerlan that match your desired wind conditions.
 - For all Paragliders 
 - Wind- and Kite surfers 
 - Drone enthusiasts 
@@ -21,7 +21,7 @@ Optional if we have time:
 - Choose if it has to be on water or not. [because](https://www.youtube.com/watch?v=2s4slliAtQU)
 - show map with wind Vectorfield. 
 - get forecast for next day planning.
-- Top 10 windiest places in the World
+- Top 10 windiest/calmest places in Switzerland
 
 ## How it works
 
@@ -51,7 +51,7 @@ flowchart TD
             api["FastAPI<br/>main.py"]
             static["Static files<br/>app/static"]
             search["Search and scoring<br/>search.py"]
-            wind["Wind data + cache<br/>wind.py"]
+            wind["Wind data <br/>wind.py"]
         end
     end
 
@@ -82,7 +82,7 @@ flowchart TD
 - **Map library:** Leaflet and OpenStreetMap
 - **Backend:** Python with FastAPI
 - **Database:** None for now
-- **Wind Data:** Open Meteo or Swiss Meteo? 
+- **Wind Data:** Swiss Meteo
 
 ## Team
 
@@ -93,4 +93,4 @@ flowchart TD
 
 ## License
 
-Thanks to OpenStreetMap, SwissMeteo and OpenMeteo.
+Thanks to Leaflet and OpenStreetMap and Swiss Meteo
