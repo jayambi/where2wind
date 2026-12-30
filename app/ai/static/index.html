@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>where2wind · AI Wind & Airspace Explorer</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+	<link rel="stylesheet" href="/ai/static/styles.css">
+</head>
+<body>
+	<!-- Fullscreen Leaflet Map -->
+	<div id="map" class="map-canvas" aria-label="Interaktive Wind- und Luftraumkarte"></div>
+
+	<!-- Mobile Sidebar Backdrop -->
+	<div id="mobile-backdrop" class="mobile-backdrop" hidden></div>
+
+	<!-- Top-Left Mobile Toggle Button -->
+	<button id="mobile-dock-toggle" class="glass-btn mobile-dock-toggle" type="button" aria-label="Filter öffnen">
+		<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
+		<span>Wind & Suche</span>
+	</button>
+
+	<!-- Left Floating Glass Control Dock -->
+	<aside id="control-dock" class="glass-panel control-dock" aria-label="Windfilter und Ortssuche">
+		<header class="dock-header">
+			<div class="brand">
+				<div class="brand-mark" aria-hidden="true">
+					<svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+						<path d="M4 10h13a4 4 0 1 0-4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M4 16h17a3.5 3.5 0 1 1-3.5 3.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M4 22h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.65"/>
+					</svg>
+				</div>
+				<div>
+					<div class="brand-title">where2wind <span class="brand-badge">AI</span></div>
+					<div id="data-status-pill" class="status-pill is-loading" title="MeteoSwiss ICON-CH1 Datenstatus">
+						<span class="status-dot"></span>
+						<span id="data-status-text">ICON-CH1 lädt…</span>
+					</div>
+				</div>
+			</div>
+			<div class="header-actions">
+				<button id="theme-toggle" class="icon-btn" type="button" title="Hell / Dunkel umschalten" aria-label="Theme wechseln">
+					<svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+					<svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+				</button>
+				<a href="/" class="icon-btn" title="Zur klassischen Ansicht (/)" aria-label="Klassische Ansicht">
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+				</a>
+			</div>
+		</header>
+
+		<!-- Unified Location Search (Saved History + Live Swisstopo Geocoding) -->
+		<div class="search-box-wrap">
+			<div class="search-input-row">
+				<svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+				<input
+					id="location-search"
+					type="search"
+					autocomplete="off"
+					placeholder="Ort suchen oder Verlauf filtern…"
+					aria-label="Ort suchen oder bereits gesuchte Locations filtern"
+				>
+				<button id="locate-me-btn" class="input-action-btn" type="button" title="Aktuellen Standort verwenden" aria-label="GPS Standort">
+					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+				</button>
+			</div>
+			<div id="search-dropdown" class="search-dropdown" hidden></div>
+		</div>
+
+		<!-- Dock Navigation Tabs -->
+		<div class="dock-tabs" role="tablist">
+			<button id="tab-btn-filter" class="dock-tab is-active" type="button" role="tab" aria-selected="true" data-tab="filter">
+				Wind & Kompass
+			</button>
+			<button id="tab-btn-history" class="dock-tab" type="button" role="tab" aria-selected="false" data-tab="history">
+				Verlauf <span id="history-count-badge" class="tab-badge">0</span>
+			</button>
+		</div>
+
+		<!-- TAB 1: Wind Filter & Compass -->
+		<div id="tab-filter" class="dock-body" role="tabpanel">
+			<form id="wind-form" class="wind-form" novalidate>
+				<!-- Selected Location Pill -->
+				<div class="selected-location-card">
+					<div class="loc-main">
+						<div class="loc-title-row">
+							<span class="loc-pin-dot"></span>
+							<strong id="selected-location-name">Chur (GR)</strong>
+						</div>
+						<div class="coord-inputs">
+							<label>
+								<span>Lat</span>
+								<input id="input-lat" type="number" step="0.0001" value="46.8499">
+							</label>
+							<label>
+								<span>Lon</span>
+								<input id="input-lon" type="number" step="0.0001" value="9.5329">
+							</label>
+						</div>
+					</div>
+					<button id="save-homespot-btn" class="star-spot-btn" type="button" title="Als Homespot speichern">
+						<span class="star-glyph">☆</span>
+					</button>
+				</div>
+
+				<!-- Hero Precision Wind Compass -->
+				<section class="compass-card" aria-label="Windkompass">
+					<div class="compass-card-head">
+						<span class="section-label">Windfenster</span>
+						<span id="compass-live-badge" class="mono-pill">270° W · ±35°</span>
+					</div>
+
+					<div id="compass-mount" class="compass-mount"></div>
+
+					<div class="compass-legend-hint">
+						<span><i class="dot-min"></i>Min</span>
+						<span><i class="dot-max"></i>Richtung & Max</span>
+						<span><i class="dot-dev"></i>Deviation (±°)</span>
+					</div>
+
+					<!-- Activity Quick Presets -->
+					<div class="preset-row" aria-label="Sport-Presets">
+						<button type="button" class="preset-chip" data-preset="drone">🛸 Drohne</button>
+						<button type="button" class="preset-chip" data-preset="paragliding">🪂 Gleitschirm</button>
+						<button type="button" class="preset-chip" data-preset="kite">🪁 Kite / Wing</button>
+						<button type="button" class="preset-chip" data-preset="all">🌐 Alle</button>
+					</div>
+
+					<!-- Synchronized Numeric Controls for Min/Max Wind, Angle & Deviation -->
+					<div class="telemetry-grid">
+						<div class="metric-field">
+							<label for="input-wind-min">Wind von <small>km/h</small></label>
+							<input id="input-wind-min" type="number" min="0" max="120" step="1" value="5">
+						</div>
+						<div class="metric-field">
+							<label for="input-wind-max">Wind bis <small>km/h</small></label>
+							<input id="input-wind-max" type="number" min="0" max="120" step="1" value="30">
+						</div>
+						<div class="metric-field">
+							<label for="input-wind-dir">Winkel <small>0–359°</small></label>
+							<input id="input-wind-dir" type="number" min="0" max="359" step="1" value="270">
+						</div>
+						<div class="metric-field">
+							<label for="input-wind-dev">Deviation <small>±0–180°</small></label>
+							<input id="input-wind-dev" type="number" min="0" max="180" step="5" value="35">
+						</div>
+					</div>
+
+					<!-- Dual Speed Bar Readout -->
+					<div class="wind-band-summary">
+						<span id="wind-range-ms" class="mono-muted">1.4 – 8.3 m/s</span>
+						<span id="wind-range-bft" class="mono-muted">2 – 5 Bft</span>
+						<span id="wind-sector-span" class="mono-muted">235° – 305°</span>
+					</div>
+				</section>
+
+				<!-- Radius & Forecast Time -->
+				<div class="param-card">
+					<div class="slider-head">
+						<label class="section-label" for="input-radius-range">Suchradius</label>
+						<div class="radius-readout">
+							<strong id="radius-km-label">10.0 km</strong>
+							<span class="mono-muted">(<span id="radius-m-label">10000</span> m)</span>
+						</div>
+					</div>
+					<input id="input-radius-range" type="range" min="1000" max="50000" step="500" value="10000">
+				</div>
+
+				<div class="param-card">
+					<div class="slider-head">
+						<label class="section-label" for="select-target-time">Zeitpunkt (ICON-CH1)</label>
+						<div class="time-step-btns">
+							<button id="time-prev-btn" class="mini-step-btn" type="button" title="1 Stunde zurück">‹</button>
+							<button id="time-now-btn" class="mini-step-btn" type="button" title="Aktuelle Stunde">Jetzt</button>
+							<button id="time-next-btn" class="mini-step-btn" type="button" title="1 Stunde vor">›</button>
+						</div>
+					</div>
+					<select id="select-target-time" class="glass-select"></select>
+				</div>
+
+				<!-- Primary CTA -->
+				<button id="search-submit-btn" class="primary-cta" type="submit">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+					<span>Windspots suchen</span>
+				</button>
+			</form>
+
+			<!-- Live Results Summary Strip -->
+			<section id="results-panel" class="results-panel" hidden>
+				<div class="results-head">
+					<div>
+						<strong id="results-count">0 Treffer</strong>
+						<span id="results-meta" class="mono-muted"></span>
+					</div>
+					<span id="results-speed-pill" class="mono-pill"></span>
+				</div>
+				<div id="results-top-list" class="results-top-list"></div>
+			</section>
+		</div>
+
+		<!-- TAB 2: Searchable History (LocalStorage) -->
+		<div id="tab-history" class="dock-body" role="tabpanel" hidden>
+			<div class="history-toolbar">
+				<div class="search-input-row compact">
+					<svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+					<input
+						id="history-filter-input"
+						type="search"
+						placeholder="Gesuchte Locations durchsuchen…"
+						aria-label="Gespeicherte Suchhistorie filtern"
+					>
+				</div>
+				<div class="history-meta-row">
+					<span id="history-summary-label" class="mono-muted">Im Browser gespeichert</span>
+					<button id="clear-history-btn" class="text-danger-btn" type="button">Verlauf leeren</button>
+				</div>
+			</div>
+			<div id="history-list" class="history-list"></div>
+		</div>
+	</aside>
+
+	<!-- Top-Right Floating Airspace & Drone Layer Bar -->
+	<div class="top-right-controls">
+		<div class="quick-airspace-bar glass-panel" aria-label="Schnellauswahl Drohnen- und Luftraumkarten">
+			<button class="airspace-chip" type="button" data-overlay="drone" title="BAZL Drohnen-Einschränkungen (UAS-Zonen)">
+				<span class="chip-dot drone"></span>
+				<span>Drohnenkarte</span>
+			</button>
+			<button class="airspace-chip" type="button" data-overlay="icao" title="BAZL / Skyguide ICAO Luftfahrtkarte">
+				<span class="chip-dot icao"></span>
+				<span>Luftraum ICAO</span>
+			</button>
+			<button class="airspace-chip" type="button" data-overlay="glider" title="BAZL Segelflugkarte">
+				<span class="chip-dot glider"></span>
+				<span>Segelflug</span>
+			</button>
+			<button id="drone-inspect-btn" class="airspace-chip inspect-chip" type="button" title="Klicke auf die Karte, um BAZL Drohnenzonen zu prüfen (oder Rechtsklick)">
+				<span>🔍 Zone prüfen</span>
+			</button>
+			<button id="layers-drawer-toggle" class="icon-btn" type="button" title="Alle Karten & Ebenen" aria-label="Karten-Ebenen öffnen">
+				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>
+			</button>
+		</div>
+
+		<!-- Expandable Layers & Legend Popover -->
+		<section id="layers-popover" class="glass-panel layers-popover" hidden aria-label="Karten- und Luftraum-Einstellungen">
+			<div class="popover-section">
+				<div class="section-label">Basiskarte</div>
+				<div class="basemap-grid">
+					<button type="button" class="basemap-option" data-basemap="swisstopo-gray">Swisstopo Grau</button>
+					<button type="button" class="basemap-option" data-basemap="swisstopo-color">Swisstopo Farbe</button>
+					<button type="button" class="basemap-option" data-basemap="swissimage">Satellit CH</button>
+					<button type="button" class="basemap-option" data-basemap="carto-dark">Dark Map</button>
+					<button type="button" class="basemap-option" data-basemap="osm">OpenStreetMap</button>
+				</div>
+			</div>
+
+			<div class="popover-section">
+				<div class="section-label">Drohnen & Luftraum (BAZL / Skyguide)</div>
+				<label class="layer-toggle-row">
+					<input type="checkbox" data-overlay-check="drone">
+					<span><strong>Drohnen-Einschränkungen</strong><small>Offizielle BAZL UAS-Zonen (Sperr- & Bewilligungsgebiete)</small></span>
+				</label>
+				<label class="layer-toggle-row">
+					<input type="checkbox" data-overlay-check="icao">
+					<span><strong>ICAO Luftfahrtkarte 1:500k</strong><small>Lufträume CTR, TMA, Gefahren- & Sperrgebiete</small></span>
+				</label>
+				<label class="layer-toggle-row">
+					<input type="checkbox" data-overlay-check="glider">
+					<span><strong>Segelflugkarte 1:350k</strong><small>Lufträume & Zonen für Segel- und Gleitschirmflug</small></span>
+				</label>
+				<label class="layer-toggle-row">
+					<input type="checkbox" data-overlay-check="airfields">
+					<span><strong>Flugplätze & Heliports</strong><small>BAZL Standorte (5 km Drohnen-Schutzzonen)</small></span>
+				</label>
+				<label class="layer-toggle-row">
+					<input type="checkbox" data-overlay-check="obstacles">
+					<span><strong>Luftfahrthindernisse</strong><small>Seilbahnen, Stromleitungen & Masten (WMS)</small></span>
+				</label>
+			</div>
+
+			<div class="popover-section">
+				<div class="slider-head">
+					<label class="section-label" for="overlay-opacity-range">Overlay-Deckkraft</label>
+					<span id="overlay-opacity-label" class="mono-muted">72%</span>
+				</div>
+				<input id="overlay-opacity-range" type="range" min="15" max="100" step="5" value="72">
+			</div>
+
+			<div class="popover-section legend-section">
+				<div class="section-label">Legende Windgeschwindigkeit</div>
+				<div class="wind-legend-bar">
+					<span><i style="background:#34d399"></i>&lt;10</span>
+					<span><i style="background:#38bdf8"></i>10–20</span>
+					<span><i style="background:#fbbf24"></i>20–32</span>
+					<span><i style="background:#fb7185"></i>32–45</span>
+					<span><i style="background:#c084fc"></i>45+ km/h</span>
+				</div>
+				<p class="inspect-tip">Tipp: <strong>Rechtsklick</strong> auf der Karte prüft sofort die BAZL-Drohnenregeln am gewählten Punkt.</p>
+			</div>
+		</section>
+	</div>
+
+	<!-- Bottom Floating Scrollable Homespots Overview Bar -->
+	<section id="homespots-dock" class="glass-panel homespots-dock" aria-label="Homespots Übersicht">
+		<div class="homespots-header">
+			<div class="homespots-title-group">
+				<span class="homespots-star">★</span>
+				<h2>Homespots</h2>
+				<span id="homespots-count" class="tab-badge">0</span>
+				<span id="homespots-time-hint" class="mono-muted"></span>
+			</div>
+			<div class="homespots-actions">
+				<label class="only-matches-toggle" title="Nur passende Homespots anzeigen">
+					<input id="homespots-only-matches" type="checkbox">
+					<span>Nur Treffer</span>
+				</label>
+				<button id="add-current-homespot-btn" class="mini-pill-btn" type="button">+ Aktueller Ort</button>
+				<button id="refresh-homespots-btn" class="icon-btn small" type="button" title="Homespots aktualisieren" aria-label="Homespots aktualisieren">
+					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+				</button>
+				<div class="scroll-nav-btns">
+					<button id="homespots-scroll-left" class="icon-btn small" type="button" aria-label="Nach links scrollen">‹</button>
+					<button id="homespots-scroll-right" class="icon-btn small" type="button" aria-label="Nach rechts scrollen">›</button>
+				</div>
+				<button id="homespots-collapse-btn" class="icon-btn small" type="button" title="Einklappen / Ausklappen" aria-label="Homespots Leiste ein- oder ausklappen">
+					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+				</button>
+			</div>
+		</div>
+		<div id="homespots-strip" class="homespots-strip" role="list"></div>
+	</section>
+
+	<!-- Homespot Create/Edit Modal -->
+	<div id="homespot-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="homespot-modal-title">
+		<div class="glass-panel modal-card">
+			<div class="modal-header">
+				<h3 id="homespot-modal-title">Homespot speichern</h3>
+				<button id="homespot-modal-close" class="icon-btn small" type="button" aria-label="Schliessen">✕</button>
+			</div>
+			<form id="homespot-modal-form" class="modal-form">
+				<input id="modal-spot-id" type="hidden">
+				<label class="modal-field">
+					<span>Spot-Name</span>
+					<input id="modal-spot-name" type="text" required placeholder="z. B. Brambrüesch Startplatz">
+				</label>
+				<div class="modal-row-2">
+					<label class="modal-field">
+						<span>Region / Notiz</span>
+						<input id="modal-spot-region" type="text" placeholder="z. B. Graubünden">
+					</label>
+					<label class="modal-field">
+						<span>Aktivität / Tag</span>
+						<input id="modal-spot-tag" type="text" placeholder="z. B. Drohne, Gleitschirm">
+					</label>
+				</div>
+				<div class="modal-row-2">
+					<label class="modal-field">
+						<span>Breitengrad</span>
+						<input id="modal-spot-lat" type="number" step="0.0001" required>
+					</label>
+					<label class="modal-field">
+						<span>Längengrad</span>
+						<input id="modal-spot-lon" type="number" step="0.0001" required>
+					</label>
+				</div>
+				<div class="modal-row-3">
+					<label class="modal-field">
+						<span>Wind min (km/h)</span>
+						<input id="modal-spot-min" type="number" min="0" max="120" required>
+					</label>
+					<label class="modal-field">
+						<span>Wind max (km/h)</span>
+						<input id="modal-spot-max" type="number" min="0" max="120" required>
+					</label>
+					<label class="modal-field">
+						<span>Radius (m)</span>
+						<input id="modal-spot-radius" type="number" min="500" max="50000" step="500" required>
+					</label>
+				</div>
+				<div class="modal-row-2">
+					<label class="modal-field">
+						<span>Winkel (°)</span>
+						<input id="modal-spot-dir" type="number" min="0" max="359" required>
+					</label>
+					<label class="modal-field">
+						<span>Deviation (±°)</span>
+						<input id="modal-spot-dev" type="number" min="0" max="180" required>
+					</label>
+				</div>
+				<div class="modal-footer">
+					<button id="modal-cancel-btn" class="secondary-btn" type="button">Abbrechen</button>
+					<button class="primary-cta compact" type="submit">★ Homespot speichern</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<!-- Subtle Toast Notification -->
+	<div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+	<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+	<script type="module" src="/ai/static/app.js"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai import register_ai_routes
 from app.wind import WindDataHandler as wdh
 from test.filter import (
     filter_data,  # Maybe we should change this to a class later? #TODO: Flo
@@ -27,6 +28,7 @@ app = FastAPI(lifespan=lifespan)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+register_ai_routes(app, windData)
 
 
 @app.get("/")
