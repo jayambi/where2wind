@@ -38,18 +38,21 @@ def filter_data(data_source, center, radius, max_kmh, min_kmh, wind_dir, wind_de
     assert wind_dev <= 180
     assert wind_dev >= 0
 
-    #SP_10m speed 10 ab boden, DD_10m direction 10m ab boden
-    grib_dataset = grib_decoder.load(data_source, {"param": ["SP_10M", "DD_10M"]}) 
+    # SP_10m speed 10 ab boden, DD_10m direction 10m ab boden
+    grib_dataset = grib_decoder.load(data_source, {"param": ["SP_10M", "DD_10M"]})
 
     # pull data from grib
     speed_kmh = grib_dataset["SP_10M"].squeeze() * 3.6  # von m/s zu km/h
-    direction = (grib_dataset["DD_10M"].squeeze().values +180) % 360  
+    direction = (grib_dataset["DD_10M"].squeeze().values + 180) % 360
 
     # Hafersine algo für distanzen aus lon und lat
     lat = np.radians(speed_kmh.lat.values)
     lon = np.radians(speed_kmh.lon.values)
     lat0, lon0 = np.radians(center)
-    a = np.sin((lat - lat0) / 2) ** 2 + np.cos(lat0) * np.cos(lat) * np.sin((lon - lon0) / 2) ** 2
+    a = (
+        np.sin((lat - lat0) / 2) ** 2
+        + np.cos(lat0) * np.cos(lat) * np.sin((lon - lon0) / 2) ** 2
+    )
     EARTH_RADIUS = 6371000
     distance = 2 * EARTH_RADIUS * np.arcsin(np.sqrt(a))
 
@@ -62,14 +65,18 @@ def filter_data(data_source, center, radius, max_kmh, min_kmh, wind_dir, wind_de
     lower_direction_bound = (wind_dir - wind_dev) % 360
 
     if lower_direction_bound <= upper_direction_bound:
-        dir_mask = (direction >= lower_direction_bound) & (direction <= upper_direction_bound)
+        dir_mask = (direction >= lower_direction_bound) & (
+            direction <= upper_direction_bound
+        )
     else:
-        dir_mask = (direction >= lower_direction_bound) | (direction <= upper_direction_bound)
+        dir_mask = (direction >= lower_direction_bound) | (
+            direction <= upper_direction_bound
+        )
 
-    #combine all masks
+    # combine all masks
     mask = area_mask & speed_mask & dir_mask
 
-    #apply mask to data
+    # apply mask to data
     return np.column_stack(
         [
             speed_kmh.lon.values[mask],
@@ -109,7 +116,9 @@ def plot_data(data, center, radius):
 
     # alle Pfeile gleich lang, Farbe = Geschwindigkeit
     blues = LinearSegmentedColormap.from_list("wind", ["#86b6ef", "#0d366b"])
-    arrows = ax.quiver(lon, lat, u, v, speed, cmap=blues, pivot="mid", scale=35, width=0.003)
+    arrows = ax.quiver(
+        lon, lat, u, v, speed, cmap=blues, pivot="mid", scale=35, width=0.003
+    )
     fig.colorbar(arrows, label="Windgeschwindigkeit [km/h]")
 
     ax.scatter(

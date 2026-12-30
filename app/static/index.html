@@ -10,26 +10,39 @@
 </head>
 <body>
 	<form id="search-form">
-		<input id="query" type="text" placeholder="Ort eingeben...">
+		<input id="latitude" type="text" placeholder="Breitengrad eingeben...">
+		<input id="longitude" type="text" placeholder="Längengrad eingeben...">
+		<input id="altitude" type="text" placeholder="Höhe eingeben...">
+		<input id="wind-speed-min" type="number" step="1" min="0" placeholder="min Wind (km/h)">
+		<input id="wind-speed-max" type="number" step="1" min="0" max="100" value="30" placeholder="max Wind (km/h)">
+		<input id="wind-direction" type="number" step="1" min="0" max="359" value="270" placeholder="Richtung (°)">
+		<input id="wind-direction-deviation" type="number" step="5" min="0" max="180" value="30" placeholder="Abweichung (±°)">
+		<input id="radius" type="text" placeholder="Radius (m)...">
+		<select id="target-time" title="Zeitpunkt wählen (24h)"></select>
 		<button type="submit">Abfragen</button>
 	</form>
+
+	<div style="display: flex; align-items: center; gap: 12px; margin: 10px 0;">
+		<svg id="wind-compass" width="180" height="180" viewBox="-100 -100 200 200" style="cursor: pointer; user-select: none; touch-action: none;">
+			<circle cx="0" cy="0" r="85" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
+			<circle cx="0" cy="0" r="56" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
+			<circle cx="0" cy="0" r="28" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
+			<text x="0" y="-89" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">N</text>
+			<text x="91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">O</text>
+			<text x="0" y="98" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">S</text>
+			<text x="-91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">W</text>
+			<path id="compass-sector" fill="rgba(51, 136, 255, 0.25)" stroke="rgba(51, 136, 255, 0.6)" stroke-width="1" />
+			<line id="compass-arrow" x1="0" y1="0" x2="0" y2="-45" stroke="#e11d48" stroke-width="3" stroke-linecap="round" />
+			<polygon id="compass-head" fill="#e11d48" />
+			<circle cx="0" cy="0" r="4" fill="#334155" />
+		</svg>
+		<div id="compass-label" style="font-family: monospace; font-size: 13px;"></div>
+	</div>
 	<pre id="result"></pre>
-
 	<div id="map" style="height: 400px"></div>
-	<script type="module">
-		import {LeafletMap, TileLayer} from 'leaflet';
-		// the map code goes here
 
-		const form = document.getElementById('search-form');
-		const input = document.getElementById('query');
-		const result = document.getElementById('result');
+	<div id="wind-data"><button id="load-wind-data">Load Wind Data</button><div id="wind-data-result"></div></div>
 
-		form.addEventListener('submit', async (e) => {
-			e.preventDefault();
-			const res = await fetch(`/api/test?q=${encodeURIComponent(input.value)}`);
-			const data = await res.json();
-			result.textContent = JSON.stringify(data, null, 2);
-		});
-	</script>
+	<script type="module" src="/static/script.js"></script>
 </body>
 </html>
