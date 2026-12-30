@@ -42,7 +42,7 @@ def filter_data(data_source, center, radius, max_kmh, min_kmh, wind_dir, wind_de
         # Bereits geladene Daten aus WindDataHandler.get_wind_data(): {"speed": DataArray, "direction": DataArray}
         speed_kmh = data_source["speed"].squeeze() * 3.6  # von m/s zu km/h
         direction = (data_source["direction"].squeeze().values + 180) % 360
-    else: # also hier ist der Fall, dass ein DataSource Pfad übergeben bekommen, nicht schon geladene Daten
+    else:  # also hier ist der Fall, dass ein DataSource Pfad übergeben bekommen, nicht schon geladene Daten
         # SP_10m speed 10 ab boden, DD_10m direction 10m ab boden
         grib_dataset = grib_decoder.load(data_source, {"param": ["SP_10M", "DD_10M"]})
 
