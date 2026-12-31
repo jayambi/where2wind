@@ -8,21 +8,24 @@
  */
 
 import {degToCardinal, kmhToBeaufort} from './compass.js';
+import {getWindColorScale} from './storage.js';
+
+function resolveSpeedStop(kmh) {
+	const scale = getWindColorScale();
+	const val = Number(kmh);
+	if (Number.isNaN(val)) return scale[0];
+	for (let i = scale.length - 1; i >= 0; i--) {
+		if (val >= scale[i].fromKmh) return scale[i];
+	}
+	return scale[0];
+}
 
 export function speedToColor(kmh) {
-	if (kmh < 10) return '#34d399';
-	if (kmh < 20) return '#38bdf8';
-	if (kmh < 32) return '#fbbf24';
-	if (kmh < 45) return '#fb7185';
-	return '#c084fc';
+	return resolveSpeedStop(kmh).color;
 }
 
 export function speedToLabel(kmh) {
-	if (kmh < 10) return 'Schwach';
-	if (kmh < 20) return 'Mässig';
-	if (kmh < 32) return 'Frisch';
-	if (kmh < 45) return 'Stark';
-	return 'Stürmisch';
+	return resolveSpeedStop(kmh).label;
 }
 
 function escapeHtml(str) {
@@ -42,14 +45,18 @@ export class WindMap {
 		onHomespotClick = () => {},
 		onSavePointAsHomespot = () => {},
 		onStationClick = () => {},
+		onParaglidingSiteClick = () => {},
 	} = {}) {
 		this.onMapPick = onMapPick;
 		this.onHomespotClick = onHomespotClick;
 		this.onSavePointAsHomespot = onSavePointAsHomespot;
 		this.onStationClick = onStationClick;
+		this.onParaglidingSiteClick = onParaglidingSiteClick;
 		this.inspectMode = false;
 		this.overlayOpacity = initialOpacity;
 		this.stationsVisible = false;
+		this.takeoffsVisible = false;
+		this.landingsVisible = false;
 
 		this.map = L.map(containerId, {
 			center: [46.8182, 8.2275],
@@ -76,6 +83,8 @@ export class WindMap {
 		this.resultsLayer = L.layerGroup().addTo(this.map);
 		this.homespotsLayer = L.layerGroup().addTo(this.map);
 		this.stationsLayer = L.layerGroup();
+		this.takeoffsLayer = L.layerGroup();
+		this.landingsLayer = L.layerGroup();
 		this.canvasRenderer = L.canvas({padding: 0.5});
 
 		this._bindMapEvents();
@@ -429,6 +438,269 @@ export class WindMap {
 			marker.on('click', () => this.onStationClick(st));
 			marker.addTo(this.stationsLayer);
 		}
+	}
+
+	setParaglidingVisible({takeoffs, landings}) {
+		if (takeoffs !== undefined) {
+			this.takeoffsVisible = Boolean(takeoffs);
+			if (this.takeoffsVisible) {
+				if (!this.map.hasLayer(this.takeoffsLayer)) this.takeoffsLayer.addTo(this.map);
+			} else if (this.map.hasLayer(this.takeoffsLayer)) {
+				this.map.removeLayer(this.takeoffsLayer);
+			}
+		}
+		if (landings !== undefined) {
+			this.landingsVisible = Boolean(landings);
+			if (this.landingsVisible) {
+				if (!this.map.hasLayer(this.landingsLayer)) this.landingsLayer.addTo(this.map);
+			} else if (this.map.hasLayer(this.landingsLayer)) {
+				this.map.removeLayer(this.landingsLayer);
+			}
+		}
+	}
+
+	renderParaglidingSites(sites) {
+		this.takeoffsLayer.clearLayers();
+		this.landingsLayer.clearLayers();
+
+		for (const site of sites) {
+			const isLanding = site.site_type === 'landing';
+			const isBoth = site.site_type === 'both';
+			const altTxt = site.altitude_m != null ? ` · ${Math.round(site.altitude_m)}m` : '';
+			const oriTxt = site.orientation_raw ? ` (${site.orientation_raw})` : '';
+			const title = `${site.name}${altTxt}${oriTxt}`;
+
+			const pinClass = isLanding ? 'pg-landing' : isBoth ? 'pg-both' : 'pg-takeoff';
+			const svgGlyph = isLanding
+				? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>'
+				: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M3 12c3-5 15-5 18 0"/><path d="M6 11l6 9 6-9"/></svg>';
+
+			const icon = L.divIcon({
+				className: 'w2w-pg-pin-wrap',
+				html: `<div class="w2w-pg-pin ${pinClass}" title="${escapeHtml(title)}">${svgGlyph}</div>`,
+				iconSize: [24, 24],
+				iconAnchor: [12, 12],
+			});
+
+			const marker = L.marker([site.latitude, site.longitude], {
+				icon,
+				zIndexOffset: isLanding ? 520 : 560,
+			});
+			marker.on('click', () => this.onParaglidingSiteClick(site));
+
+			if (isLanding) {
+				marker.addTo(this.landingsLayer);
+			} else if (isBoth) {
+				marker.addTo(this.takeoffsLayer);
+				// Also show if only landings layer is active
+				const lzMarker = L.marker([site.latitude, site.longitude], {icon, zIndexOffset: 540});
+				lzMarker.on('click', () => this.onParaglidingSiteClick(site));
+				lzMarker.addTo(this.landingsLayer);
+			} else {
+				marker.addTo(this.takeoffsLayer);
+			}
+		}
+	}
+
+	openParaglidingSitePopup(site, {
+		targetTime = null,
+		onApplyToCompass = () => {},
+		onSaveAsHomespot = () => {},
+		onOpenStation = () => {},
+	} = {}) {
+		const isLanding = site.site_type === 'landing';
+		const isBoth = site.site_type === 'both';
+		const typeLabel = isLanding ? '🎯 Landeplatz' : isBoth ? '🪂 Start- & Landeplatz' : '🪂 Startplatz';
+		const typeClass = isLanding ? 'lz' : 'to';
+		const altStr = site.altitude_m != null ? `${Math.round(site.altitude_m)} m ü. M.` : '';
+		const oriStr = site.orientation_raw ? `Startrichtung: ${escapeHtml(site.orientation_raw)}` : '';
+
+		const popup = L.popup({className: 'w2w-leaflet-popup', maxWidth: 335})
+			.setLatLng([site.latitude, site.longitude])
+			.setContent(`
+				<div class="w2w-popup pg-popup">
+					<div class="pg-popup-top">
+						<span class="pg-type-badge ${typeClass}">${typeLabel}</span>
+						${altStr ? `<span class="mono-muted">${altStr}</span>` : ''}
+					</div>
+					<div class="pg-popup-title">${escapeHtml(site.name)}</div>
+					${oriStr ? `<div class="pg-popup-ori">${oriStr}</div>` : ''}
+					<div class="popup-loading">Windwerte & nächste Messstation werden geladen…</div>
+				</div>
+			`)
+			.openOn(this.map);
+
+		const params = new URLSearchParams({
+			lat: String(site.latitude),
+			lon: String(site.longitude),
+			site_type: site.site_type || 'takeoff',
+		});
+		if (targetTime) params.set('target_time', targetTime);
+		if (site.orientation_raw) params.set('orientation', site.orientation_raw);
+
+		fetch(`/ai/api/paragliding/wind?${params.toString()}`)
+			.then((res) => {
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				return res.json();
+			})
+			.then((briefing) => {
+				const hourly = briefing.icon?.hourly || [];
+				const st = briefing.nearest_station;
+				let selectedIdx = Math.max(
+					0,
+					Math.min(hourly.length - 1, briefing.icon?.selected_index ?? 0)
+				);
+
+				const wrap = document.createElement('div');
+				wrap.className = 'w2w-popup pg-popup';
+
+				const maxH = Math.max(30, ...hourly.map((h) => h.speed_kmh));
+
+				const iconBoxHtml = hourly.length > 0
+					? `
+						<div class="pg-wind-box">
+							<div class="pg-time-bar">
+								<span class="pg-wind-label">ICON-CH1 Wind</span>
+								<div class="pg-time-controls">
+									<button type="button" class="pg-step-btn js-pg-prev" title="1 Stunde zurück">‹</button>
+									<select class="pg-time-select js-pg-time-select" aria-label="Prognosezeit wählen">
+										${hourly.map((h, i) => `<option value="${i}" ${i === selectedIdx ? 'selected' : ''}>${escapeHtml(h.label || h.key)}</option>`).join('')}
+									</select>
+									<button type="button" class="pg-step-btn js-pg-next" title="1 Stunde vor">›</button>
+								</div>
+							</div>
+							<div class="pg-wind-row js-pg-wind-display"></div>
+							<div class="pg-sparkline js-pg-sparkline">
+								${hourly.map((h, i) => {
+									const pct = Math.max(16, Math.min(100, Math.round((h.speed_kmh / maxH) * 100)));
+									const hCol = speedToColor(h.speed_kmh);
+									const showLbl = i === 0 || i % 6 === 0 || i === hourly.length - 1;
+									return `
+										<button type="button" class="pg-spark-col js-pg-bar ${i === selectedIdx ? 'is-selected' : ''}" data-idx="${i}" title="${escapeHtml(h.label || h.hour)}: ${h.speed_kmh} km/h · ${Math.round(h.direction_deg)}° ${degToCardinal(h.direction_deg)}">
+											<span class="pg-spark-bar" style="height:${pct}%;background:${hCol}"></span>
+											<span class="pg-spark-lbl">${showLbl ? escapeHtml(h.hour.slice(0, 2)) : ''}</span>
+										</button>
+									`;
+								}).join('')}
+							</div>
+						</div>
+					`
+					: '<div class="pg-section-empty">ICON-CH1 Modellwind noch nicht geladen.</div>';
+
+				let stationHtml = '';
+				if (st && st.current) {
+					const sc = st.current;
+					const sCol = sc.wind_kmh != null ? speedToColor(sc.wind_kmh) : '#94a3b8';
+					const gCol = sc.gust_kmh != null ? speedToColor(sc.gust_kmh) : '#94a3b8';
+					stationHtml = `
+						<button type="button" class="pg-station-box js-pg-station">
+							<div class="pg-station-head">
+								<span>📡 Nächste Messstation: <strong>${escapeHtml(st.name)} (${escapeHtml(st.abbr)})</strong></span>
+								<span class="mono-muted">${st.distance_km} km · ${st.altitude_m != null ? `${Math.round(st.altitude_m)}m` : ''}</span>
+							</div>
+							<div class="pg-station-vals">
+								<span style="color:${sCol}"><strong>${sc.wind_kmh ?? '—'}</strong> km/h</span>
+								${sc.gust_kmh != null ? `<span style="color:${gCol}">Böen <strong>${sc.gust_kmh}</strong></span>` : ''}
+								${sc.direction_deg != null ? `<span>${Math.round(sc.direction_deg)}° ${degToCardinal(sc.direction_deg)}</span>` : ''}
+								${sc.temp_c != null ? `<span>${sc.temp_c}°C</span>` : ''}
+							</div>
+						</button>
+					`;
+				}
+
+				const metaDetails = [
+					site.operator ? `Verein/Betreiber: ${escapeHtml(site.operator)}` : '',
+					site.description ? escapeHtml(site.description.slice(0, 140)) : '',
+				].filter(Boolean).join(' · ');
+
+				const websiteHtml = site.website && /^https?:\/\//i.test(site.website)
+					? `<a class="pg-site-link" href="${escapeHtml(site.website)}" target="_blank" rel="noopener">↗ Fluggebiet-Info</a>`
+					: '';
+
+				wrap.innerHTML = `
+					<div class="pg-popup-top">
+						<span class="pg-type-badge ${typeClass}">${typeLabel}</span>
+						${altStr ? `<span class="mono-muted">${altStr}</span>` : ''}
+					</div>
+					<div class="pg-popup-title">${escapeHtml(site.name)}</div>
+					${oriStr ? `<div class="pg-popup-ori">${oriStr}</div>` : ''}
+					${iconBoxHtml}
+					${stationHtml}
+					${metaDetails ? `<div class="pg-meta-desc">${metaDetails}</div>` : ''}
+					${websiteHtml}
+					<div class="popup-actions">
+						<button type="button" class="popup-btn js-pg-compass">🧭 Im Kompass</button>
+						<button type="button" class="popup-btn secondary js-pg-homespot">★ Homespot</button>
+						<button type="button" class="popup-btn secondary js-pg-drone">🛸 Zone</button>
+					</div>
+				`;
+
+				const displayEl = wrap.querySelector('.js-pg-wind-display');
+				const timeSelect = wrap.querySelector('.js-pg-time-select');
+				const prevBtn = wrap.querySelector('.js-pg-prev');
+				const nextBtn = wrap.querySelector('.js-pg-next');
+				const barBtns = wrap.querySelectorAll('.js-pg-bar');
+
+				const renderSelectedHour = (idx) => {
+					if (!hourly.length || !displayEl) return;
+					selectedIdx = Math.max(0, Math.min(hourly.length - 1, idx));
+					const h = hourly[selectedIdx];
+					const col = speedToColor(h.speed_kmh);
+					const bft = kmhToBeaufort(h.speed_kmh);
+					const card = degToCardinal(h.direction_deg);
+
+					displayEl.innerHTML = `
+						<div class="pg-wind-speed" style="color:${col}">${h.speed_kmh} <small>km/h</small></div>
+						<div class="pg-wind-meta">
+							<span class="pg-dir-pill">
+								<svg width="13" height="13" viewBox="-10 -10 20 20" style="transform: rotate(${h.direction_deg}deg)"><path d="M 0 -7 L 4.5 5.5 L 0 2.5 L -4.5 5.5 Z" fill="${col}"/></svg>
+								${Math.round(h.direction_deg)}° ${card}
+							</span>
+							<span class="mono-muted">${h.speed_ms} m/s · ${bft} Bft</span>
+						</div>
+					`;
+
+					if (timeSelect) timeSelect.value = String(selectedIdx);
+					if (prevBtn) prevBtn.disabled = selectedIdx <= 0;
+					if (nextBtn) nextBtn.disabled = selectedIdx >= hourly.length - 1;
+					barBtns.forEach((b) => {
+						b.classList.toggle('is-selected', Number(b.dataset.idx) === selectedIdx);
+					});
+				};
+
+				if (hourly.length > 0) {
+					renderSelectedHour(selectedIdx);
+					timeSelect?.addEventListener('change', () => renderSelectedHour(Number(timeSelect.value)));
+					prevBtn?.addEventListener('click', () => renderSelectedHour(selectedIdx - 1));
+					nextBtn?.addEventListener('click', () => renderSelectedHour(selectedIdx + 1));
+					barBtns.forEach((b) => {
+						b.addEventListener('click', () => renderSelectedHour(Number(b.dataset.idx)));
+					});
+				}
+
+				wrap.querySelector('.js-pg-station')?.addEventListener('click', () => {
+					if (st?.abbr) onOpenStation(st.abbr);
+				});
+				wrap.querySelector('.js-pg-compass')?.addEventListener('click', () => {
+					onApplyToCompass(site, briefing);
+				});
+				wrap.querySelector('.js-pg-homespot')?.addEventListener('click', () => {
+					onSaveAsHomespot(site, briefing);
+				});
+				wrap.querySelector('.js-pg-drone')?.addEventListener('click', () => {
+					this.inspectDroneZone(site.latitude, site.longitude);
+				});
+
+				popup.setContent(wrap);
+			})
+			.catch(() => {
+				popup.setContent(`
+					<div class="w2w-popup pg-popup">
+						<div class="pg-popup-title">${escapeHtml(site.name)}</div>
+						<p class="drone-desc">Windwerte konnten momentan nicht geladen werden.</p>
+					</div>
+				`);
+			});
 	}
 
 	async inspectDroneZone(lat, lon) {

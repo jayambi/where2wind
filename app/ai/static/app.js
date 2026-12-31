@@ -8,16 +8,20 @@ import {WindCompass, degToCardinal, kmhToBeaufort} from './compass.js';
 import {WindMap, speedToColor} from './map.js';
 import {StationsManager} from './stations.js';
 import {
+	WIND_COLOR_PRESETS,
 	addOrUpdateHomespot,
 	clearSearchHistory,
 	getHomespots,
 	getPrefs,
 	getSearchHistory,
+	getWindColorScale,
 	isLocationHomespot,
 	recordSearchHistory,
 	removeHistoryItem,
 	removeHomespot,
+	resetWindColorScale,
 	savePrefs,
+	saveWindColorScale,
 	searchSavedHistory,
 } from './storage.js';
 
@@ -64,6 +68,9 @@ class Where2WindApp {
 		this.selectedRegion = 'Graubünden';
 		this.activeHomespotId = null;
 		this.homespotSummaries = new Map();
+		this.lastWindResponse = null;
+		this.paraglidingSites = [];
+		this.paraglidingLoaded = false;
 		this.dataReady = false;
 		this.statusPollTimer = null;
 		this.geocodeDebounce = null;
@@ -77,6 +84,7 @@ class Where2WindApp {
 		this._populateFallbackTimes();
 		this._bindUIEvents();
 		this._syncLayerControlsFromPrefs();
+		this._renderWindLegend();
 		this._updateSelectionPreview();
 		this._renderHistoryList();
 		this._renderHomespotsStrip();
@@ -92,6 +100,9 @@ class Where2WindApp {
 			mobileBackdrop: document.getElementById('mobile-backdrop'),
 			statusPill: document.getElementById('data-status-pill'),
 			statusText: document.getElementById('data-status-text'),
+			colorScaleBtn: document.getElementById('color-scale-btn'),
+			legendCustomizeBtn: document.getElementById('legend-customize-btn'),
+			windLegendBar: document.getElementById('wind-legend-bar'),
 			themeToggle: document.getElementById('theme-toggle'),
 
 			locationSearch: document.getElementById('location-search'),
@@ -142,6 +153,9 @@ class Where2WindApp {
 			historyList: document.getElementById('history-list'),
 
 			airspaceChips: document.querySelectorAll('.airspace-chip[data-overlay]'),
+			paraglidingMapChip: document.getElementById('paragliding-map-chip'),
+			takeoffsLayerCheck: document.getElementById('takeoffs-layer-check'),
+			landingsLayerCheck: document.getElementById('landings-layer-check'),
 			stationsMapChip: document.getElementById('stations-map-chip'),
 			stationsLayerCheck: document.getElementById('stations-layer-check'),
 			droneInspectBtn: document.getElementById('drone-inspect-btn'),
@@ -180,6 +194,15 @@ class Where2WindApp {
 			modalDir: document.getElementById('modal-spot-dir'),
 			modalDev: document.getElementById('modal-spot-dev'),
 
+			colorModal: document.getElementById('color-scale-modal'),
+			colorModalClose: document.getElementById('color-modal-close'),
+			colorModalDone: document.getElementById('color-modal-done'),
+			colorScalePreview: document.getElementById('color-scale-preview'),
+			colorStopsList: document.getElementById('color-stops-list'),
+			colorPresetBtns: document.querySelectorAll('.js-color-preset'),
+			addColorStopBtn: document.getElementById('add-color-stop-btn'),
+			resetColorScaleBtn: document.getElementById('reset-color-scale-btn'),
+
 			toast: document.getElementById('toast'),
 		};
 	}
@@ -205,6 +228,52 @@ class Where2WindApp {
 			},
 			onStationClick: (station) => {
 				this.stationsManager?.selectStation(station.abbr, {flyTo: false, openTab: true});
+			},
+			onParaglidingSiteClick: (site) => {
+				this.windMap.openParaglidingSitePopup(site, {
+					targetTime: this.el.targetTimeSelect.value || null,
+					onApplyToCompass: (s, briefing) => {
+						const prefDir = briefing?.orientation_degs?.[0]
+							?? briefing?.icon?.current?.direction_deg
+							?? 270;
+						this.activeHomespotId = null;
+						this._applyLocation(
+							{
+								name: s.name,
+								region: s.altitude_m != null ? `${Math.round(s.altitude_m)} m` : 'Gleitschirm',
+								latitude: s.latitude,
+								longitude: s.longitude,
+								radius: 10000,
+								wind_speed_min: 5,
+								wind_speed_max: 25,
+								wind_direction: Math.round(prefDir),
+								wind_direction_deviation: 45,
+							},
+							{restoreWind: true, runSearch: true}
+						);
+						this._showToast(`Kompass auf «${s.name}» ausgerichtet`);
+					},
+					onSaveAsHomespot: (s, briefing) => {
+						const prefDir = briefing?.orientation_degs?.[0]
+							?? briefing?.icon?.current?.direction_deg
+							?? 270;
+						this._openHomespotModal({
+							name: s.name,
+							region: s.altitude_m != null ? `${Math.round(s.altitude_m)} m ü. M.` : (s.operator || ''),
+							tag: s.site_type === 'landing' ? 'Landeplatz' : 'Gleitschirm Start',
+							latitude: s.latitude,
+							longitude: s.longitude,
+							radius: 10000,
+							wind_speed_min: 5,
+							wind_speed_max: 25,
+							wind_direction: Math.round(prefDir),
+							wind_direction_deviation: 45,
+						});
+					},
+					onOpenStation: (abbr) => {
+						this.stationsManager?.selectStation(abbr, {flyTo: true, openTab: true});
+					},
+				});
 			},
 			onSavePointAsHomespot: (point) => {
 				const state = this.compass.getState();
@@ -248,6 +317,13 @@ class Where2WindApp {
 		if (this.prefs.showStations) {
 			this.windMap.setStationsVisible(true);
 			this.stationsManager.loadStations();
+		}
+		if (this.prefs.showTakeoffs || this.prefs.showLandings) {
+			this.windMap.setParaglidingVisible({
+				takeoffs: this.prefs.showTakeoffs,
+				landings: this.prefs.showLandings,
+			});
+			this._loadParaglidingSites();
 		}
 	}
 
@@ -295,6 +371,58 @@ class Where2WindApp {
 			const next = this.prefs.theme === 'dark' ? 'light' : 'dark';
 			this.prefs = savePrefs({theme: next});
 			this._applyTheme(next);
+		});
+
+		// Wind Speed Color Scale Customizer Modal
+		const openColorModal = () => {
+			this.el.layersPopover.hidden = true;
+			this._renderColorScaleEditor();
+			this.el.colorModal.hidden = false;
+		};
+		const closeColorModal = () => {
+			this.el.colorModal.hidden = true;
+		};
+		this.el.colorScaleBtn.addEventListener('click', openColorModal);
+		this.el.legendCustomizeBtn.addEventListener('click', openColorModal);
+		this.el.colorModalClose.addEventListener('click', closeColorModal);
+		this.el.colorModalDone.addEventListener('click', closeColorModal);
+		this.el.colorModal.addEventListener('click', (e) => {
+			if (e.target === this.el.colorModal) closeColorModal();
+		});
+
+		this.el.colorPresetBtns.forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const preset = WIND_COLOR_PRESETS[btn.dataset.colorPreset];
+				if (!preset) return;
+				saveWindColorScale(preset);
+				this._renderColorScaleEditor();
+				this._onWindColorScaleUpdated();
+				this._showToast(`Farbschema «${btn.textContent.trim()}» aktiv`);
+			});
+		});
+
+		this.el.addColorStopBtn.addEventListener('click', () => {
+			const current = getWindColorScale().map((s) => ({...s}));
+			if (current.length >= 7) {
+				this._showToast('Maximal 7 Farbstufen möglich');
+				return;
+			}
+			const last = current[current.length - 1];
+			current.push({
+				fromKmh: Math.min(200, last.fromKmh + 12),
+				color: '#ef4444',
+				label: `Ab ${last.fromKmh + 12} km/h`,
+			});
+			saveWindColorScale(current);
+			this._renderColorScaleEditor();
+			this._onWindColorScaleUpdated();
+		});
+
+		this.el.resetColorScaleBtn.addEventListener('click', () => {
+			resetWindColorScale();
+			this._renderColorScaleEditor();
+			this._onWindColorScaleUpdated();
+			this._showToast('Standard-Windfarben wiederhergestellt');
 		});
 
 		// Mobile dock drawer
@@ -467,6 +595,27 @@ class Where2WindApp {
 			setStationsVisible(this.el.stationsLayerCheck.checked);
 		});
 
+		const setParaglidingLayers = ({takeoffs, landings}) => {
+			const nextTakeoffs = takeoffs !== undefined ? Boolean(takeoffs) : Boolean(this.prefs.showTakeoffs);
+			const nextLandings = landings !== undefined ? Boolean(landings) : Boolean(this.prefs.showLandings);
+			this.prefs = savePrefs({showTakeoffs: nextTakeoffs, showLandings: nextLandings});
+			this.windMap.setParaglidingVisible({takeoffs: nextTakeoffs, landings: nextLandings});
+			this._syncLayerControlsFromPrefs();
+			if ((nextTakeoffs || nextLandings) && !this.paraglidingLoaded) {
+				this._loadParaglidingSites({notify: true});
+			}
+		};
+		this.el.paraglidingMapChip.addEventListener('click', () => {
+			const anyActive = Boolean(this.prefs.showTakeoffs || this.prefs.showLandings);
+			setParaglidingLayers({takeoffs: !anyActive, landings: !anyActive});
+		});
+		this.el.takeoffsLayerCheck.addEventListener('change', () => {
+			setParaglidingLayers({takeoffs: this.el.takeoffsLayerCheck.checked});
+		});
+		this.el.landingsLayerCheck.addEventListener('change', () => {
+			setParaglidingLayers({landings: this.el.landingsLayerCheck.checked});
+		});
+
 		this.el.overlayChecks.forEach((chk) => {
 			chk.addEventListener('change', () => {
 				this._setOverlayEnabled(chk.dataset.overlayCheck, chk.checked);
@@ -586,6 +735,10 @@ class Where2WindApp {
 		});
 		this.el.stationsMapChip.classList.toggle('is-active', Boolean(this.prefs.showStations));
 		this.el.stationsLayerCheck.checked = Boolean(this.prefs.showStations);
+		const pgActive = Boolean(this.prefs.showTakeoffs || this.prefs.showLandings);
+		this.el.paraglidingMapChip.classList.toggle('is-active', pgActive);
+		this.el.takeoffsLayerCheck.checked = Boolean(this.prefs.showTakeoffs);
+		this.el.landingsLayerCheck.checked = Boolean(this.prefs.showLandings);
 		const pct = Math.round((this.prefs.overlayOpacity ?? 0.72) * 100);
 		this.el.opacityRange.value = String(pct);
 		this.el.opacityLabel.textContent = `${pct}%`;
@@ -645,6 +798,23 @@ class Where2WindApp {
 			sel.selectedIndex = nextIdx;
 			this._refreshHomespotsSummary();
 			this._runWindSearch({fitView: false, saveToHistory: false});
+		}
+	}
+
+	async _loadParaglidingSites({notify = false} = {}) {
+		try {
+			if (notify) this._showToast('Lade Schweizer Start- & Landeplätze…');
+			const res = await fetch('/ai/api/paragliding/sites');
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const data = await res.json();
+			this.paraglidingSites = data.sites || [];
+			this.paraglidingLoaded = true;
+			this.windMap.renderParaglidingSites(this.paraglidingSites);
+			if (notify) {
+				this._showToast(`🪂 ${data.takeoff_count} Start- & ${data.landing_count} Landeplätze geladen`);
+			}
+		} catch {
+			if (notify) this._showToast('Start- & Landeplätze konnten nicht geladen werden');
 		}
 	}
 
@@ -755,6 +925,7 @@ class Where2WindApp {
 		try {
 			const res = await fetch(`/user/request?${params.toString()}`);
 			const data = await res.json();
+			this.lastWindResponse = data;
 			this.windMap.renderWindResults(data, {fitView});
 			this._renderResultsSummary(data);
 
@@ -1192,6 +1363,116 @@ class Where2WindApp {
 		this.toastTimer = setTimeout(() => {
 			this.el.toast.hidden = true;
 		}, 2600);
+	}
+
+	// --- Wind Speed Color Scale Legend & Live Editor ---
+
+	_renderWindLegend() {
+		const scale = getWindColorScale();
+		this.el.windLegendBar.innerHTML = scale
+			.map((stop, idx) => {
+				const next = scale[idx + 1];
+				const rangeTxt = idx === 0 && next
+					? `<${next.fromKmh}`
+					: next
+						? `${stop.fromKmh}–${next.fromKmh}`
+						: `${stop.fromKmh}+ km/h`;
+				return `<span title="${escapeHtml(stop.label)}"><i style="background:${escapeHtml(stop.color)}"></i>${rangeTxt}</span>`;
+			})
+			.join('');
+	}
+
+	_onWindColorScaleUpdated() {
+		this._renderWindLegend();
+		if (this.lastWindResponse) {
+			this.windMap.renderWindResults(this.lastWindResponse, {fitView: false});
+			this._renderResultsSummary(this.lastWindResponse);
+		}
+		this._renderHomespotsStrip();
+		this.stationsManager?.refreshColors();
+	}
+
+	_renderColorScalePreview(scale) {
+		this.el.colorScalePreview.innerHTML = scale
+			.map((stop, idx) => {
+				const next = scale[idx + 1];
+				const label = next ? `${stop.fromKmh}–${next.fromKmh}` : `${stop.fromKmh}+`;
+				return `<div class="color-preview-seg" style="background:${escapeHtml(stop.color)}" title="${escapeHtml(stop.label)} (${label} km/h)">${label}</div>`;
+			})
+			.join('');
+	}
+
+	_renderColorScaleEditor() {
+		const scale = getWindColorScale();
+		this._renderColorScalePreview(scale);
+		this.el.addColorStopBtn.disabled = scale.length >= 7;
+
+		this.el.colorStopsList.innerHTML = scale
+			.map(
+				(stop, idx) => `
+				<div class="color-stop-row" data-stop-idx="${idx}">
+					<input type="color" class="color-swatch-input js-stop-color" value="${escapeHtml(stop.color)}" title="Farbe wählen">
+					<label class="color-kmh-field" title="Startwert in km/h">
+						<span>ab</span>
+						<input type="number" class="js-stop-kmh" min="${idx === 0 ? 0 : 1}" max="200" step="1" value="${stop.fromKmh}" ${idx === 0 ? 'disabled' : ''}>
+						<span>km/h</span>
+					</label>
+					<input type="text" class="color-label-input js-stop-label" value="${escapeHtml(stop.label)}" maxlength="24" placeholder="Bezeichnung">
+					<button type="button" class="hs-mini-btn del js-stop-del" title="Stufe entfernen" ${idx === 0 || scale.length <= 2 ? 'disabled style="opacity:0.25;pointer-events:none;"' : ''}>✕</button>
+				</div>
+			`
+			)
+			.join('');
+
+		const readDraftFromRows = () => {
+			const rows = [...this.el.colorStopsList.querySelectorAll('.color-stop-row')];
+			return rows.map((row, idx) => ({
+				color: row.querySelector('.js-stop-color').value,
+				fromKmh: idx === 0 ? 0 : Number(row.querySelector('.js-stop-kmh').value),
+				label: row.querySelector('.js-stop-label').value,
+			}));
+		};
+
+		this.el.colorStopsList.querySelectorAll('.color-stop-row').forEach((row) => {
+			const idx = Number(row.dataset.stopIdx);
+			const colorInp = row.querySelector('.js-stop-color');
+			const kmhInp = row.querySelector('.js-stop-kmh');
+			const labelInp = row.querySelector('.js-stop-label');
+			const delBtn = row.querySelector('.js-stop-del');
+
+			colorInp.addEventListener('input', () => {
+				const saved = saveWindColorScale(readDraftFromRows());
+				this._renderColorScalePreview(saved);
+				this._onWindColorScaleUpdated();
+			});
+
+			kmhInp.addEventListener('input', () => {
+				const val = Number(kmhInp.value);
+				if (!Number.isFinite(val) || val < 1) return;
+				const saved = saveWindColorScale(readDraftFromRows());
+				this._renderColorScalePreview(saved);
+				this._onWindColorScaleUpdated();
+			});
+			kmhInp.addEventListener('change', () => {
+				saveWindColorScale(readDraftFromRows());
+				this._renderColorScaleEditor();
+				this._onWindColorScaleUpdated();
+			});
+
+			labelInp.addEventListener('change', () => {
+				saveWindColorScale(readDraftFromRows());
+				this._onWindColorScaleUpdated();
+			});
+
+			delBtn.addEventListener('click', () => {
+				const draft = readDraftFromRows();
+				if (draft.length <= 2 || idx === 0) return;
+				draft.splice(idx, 1);
+				saveWindColorScale(draft);
+				this._renderColorScaleEditor();
+				this._onWindColorScaleUpdated();
+			});
+		});
 	}
 }
 

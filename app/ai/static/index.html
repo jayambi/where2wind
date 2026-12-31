@@ -43,6 +43,9 @@
 				</div>
 			</div>
 			<div class="header-actions">
+				<button id="color-scale-btn" class="icon-btn" type="button" title="Windfarben & Schwellenwerte anpassen" aria-label="Windfarben anpassen">
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20 2.5 2.5 0 0 0 2.5-2.5c0-.65-.25-1.24-.65-1.69a2 2 0 0 1 1.5-3.31H17a5 5 0 0 0 5-5c0-4.42-4.48-7.5-10-7.5Z"/></svg>
+				</button>
 				<button id="theme-toggle" class="icon-btn" type="button" title="Hell / Dunkel umschalten" aria-label="Theme wechseln">
 					<svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
 					<svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -319,7 +322,11 @@
 
 	<!-- Top-Right Floating Airspace & Drone Layer Bar -->
 	<div class="top-right-controls">
-		<div class="quick-airspace-bar glass-panel" aria-label="Schnellauswahl Drohnen-, Luftraum- und Stationskarten">
+		<div class="quick-airspace-bar glass-panel" aria-label="Schnellauswahl Drohnen-, Luftraum-, Gleitschirm- und Stationskarten">
+			<button id="paragliding-map-chip" class="airspace-chip" type="button" title="Gleitschirm Start- & Landeplätze (CH) ein-/ausblenden">
+				<span class="chip-dot paragliding"></span>
+				<span>Start-/Landeplätze</span>
+			</button>
 			<button id="stations-map-chip" class="airspace-chip" type="button" title="MeteoSwiss Messstationen auf der Karte ein-/ausblenden">
 				<span class="chip-dot stations"></span>
 				<span>Messstationen</span>
@@ -358,7 +365,15 @@
 			</div>
 
 			<div class="popover-section">
-				<div class="section-label">Drohnen, Luftraum & Stationen</div>
+				<div class="section-label">Drohnen, Luftraum & Flugplätze</div>
+				<label class="layer-toggle-row">
+					<input id="takeoffs-layer-check" type="checkbox">
+					<span><strong>🪂 Gleitschirm Startplätze</strong><small>Startplätze inkl. Höhe, Ausrichtung & Windwerten</small></span>
+				</label>
+				<label class="layer-toggle-row">
+					<input id="landings-layer-check" type="checkbox">
+					<span><strong>🎯 Gleitschirm Landeplätze</strong><small>Offizielle Landeplätze inkl. Talwind & Messstation</small></span>
+				</label>
 				<label class="layer-toggle-row">
 					<input id="stations-layer-check" type="checkbox">
 					<span><strong>MeteoSwiss Messstationen</strong><small>~158 Live-Stationen (Wind, Böen, Verlauf & Trends)</small></span>
@@ -394,14 +409,11 @@
 			</div>
 
 			<div class="popover-section legend-section">
-				<div class="section-label">Legende Windgeschwindigkeit</div>
-				<div class="wind-legend-bar">
-					<span><i style="background:#34d399"></i>&lt;10</span>
-					<span><i style="background:#38bdf8"></i>10–20</span>
-					<span><i style="background:#fbbf24"></i>20–32</span>
-					<span><i style="background:#fb7185"></i>32–45</span>
-					<span><i style="background:#c084fc"></i>45+ km/h</span>
+				<div class="slider-head">
+					<div class="section-label">Legende Windgeschwindigkeit</div>
+					<button id="legend-customize-btn" class="mini-step-btn" type="button" title="Farben & km/h-Grenzen anpassen">🎨 Anpassen</button>
 				</div>
+				<div id="wind-legend-bar" class="wind-legend-bar"></div>
 				<p class="inspect-tip">Tipp: <strong>Rechtsklick</strong> auf der Karte prüft sofort die BAZL-Drohnenregeln am gewählten Punkt.</p>
 			</div>
 		</section>
@@ -561,6 +573,36 @@
 					<button class="primary-cta compact" type="submit">🔔 Alarm aktivieren</button>
 				</div>
 			</form>
+		</div>
+	</div>
+
+	<!-- Wind Speed Color Scale Customizer Modal -->
+	<div id="color-scale-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="color-scale-modal-title">
+		<div class="glass-panel modal-card color-modal-card">
+			<div class="modal-header">
+				<h3 id="color-scale-modal-title">🎨 Windfarben & Schwellenwerte</h3>
+				<button id="color-modal-close" class="icon-btn small" type="button" aria-label="Schliessen">✕</button>
+			</div>
+			<p class="color-modal-desc">Lege selbst fest, welche Farbe ab welcher Windgeschwindigkeit (km/h) auf Karte, Messstationen und Homespots angezeigt wird.</p>
+
+			<div id="color-scale-preview" class="color-scale-preview" aria-label="Vorschau Farbskala"></div>
+
+			<div class="preset-row color-presets-row">
+				<button type="button" class="preset-chip js-color-preset" data-color-preset="standard">Standard</button>
+				<button type="button" class="preset-chip js-color-preset" data-color-preset="drone">🛸 Drohne</button>
+				<button type="button" class="preset-chip js-color-preset" data-color-preset="paragliding">🪂 Gleitschirm</button>
+				<button type="button" class="preset-chip js-color-preset" data-color-preset="kite">🪁 Kite / Wing</button>
+			</div>
+
+			<div id="color-stops-list" class="color-stops-list"></div>
+
+			<div class="color-modal-footer">
+				<div class="color-footer-left">
+					<button id="add-color-stop-btn" class="mini-pill-btn" type="button">+ Stufe</button>
+					<button id="reset-color-scale-btn" class="secondary-btn compact-btn" type="button">Standard</button>
+				</div>
+				<button id="color-modal-done" class="primary-cta compact" type="button">Fertig</button>
+			</div>
 		</div>
 	</div>
 

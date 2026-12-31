@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.ai.paragliding import ParaglidingService
 from app.ai.service import AIWindService
 from app.ai.stations import StationService
 from app.wind import WindDataHandler
@@ -42,6 +43,7 @@ def register_ai_routes(app: FastAPI, wind_data: WindDataHandler) -> None:
     """Mount the isolated /ai frontend and its read-only helper endpoints."""
     service = AIWindService(wind_data)
     station_service = StationService()
+    paragliding_service = ParaglidingService(wind_data, station_service)
     router = APIRouter(prefix="/ai", tags=["ai-frontend"])
 
     @router.get("")
@@ -96,6 +98,26 @@ def register_ai_routes(app: FastAPI, wind_data: WindDataHandler) -> None:
     @router.post("/api/stations/alarms/evaluate")
     async def evaluate_station_alarms(payload: StationAlarmsEvalRequest) -> dict:
         return await station_service.evaluate_stations_batch(payload.stations)
+
+    @router.get("/api/paragliding/sites")
+    async def list_paragliding_sites() -> dict:
+        return await paragliding_service.list_sites()
+
+    @router.get("/api/paragliding/wind")
+    async def get_paragliding_site_wind(
+        lat: float,
+        lon: float,
+        target_time: datetime | None = None,
+        orientation: str | None = None,
+        site_type: str = "takeoff",
+    ) -> dict:
+        return await paragliding_service.get_site_wind_briefing(
+            lat=lat,
+            lon=lon,
+            target_time=target_time,
+            orientation_raw=orientation,
+            site_type=site_type,
+        )
 
     app.mount("/ai/static", StaticFiles(directory=AI_STATIC_DIR), name="ai-static")
     app.include_router(router)

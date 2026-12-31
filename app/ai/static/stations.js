@@ -346,6 +346,16 @@ export class StationsManager {
 		);
 	}
 
+	refreshColors() {
+		this._syncMapMarkers();
+		if (this.stationsLoaded) {
+			this._renderStationsList();
+		}
+		if (this.selectedHistory) {
+			this._renderStationDetail();
+		}
+	}
+
 	_renderStationsList() {
 		if (!this.stationsLoaded) {
 			this.el.listContainer.innerHTML =

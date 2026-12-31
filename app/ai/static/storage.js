@@ -11,7 +11,41 @@ const KEYS = {
 	PREFS: 'w2w_ai_prefs_v1',
 	ALARMS: 'w2w_ai_station_alarms_v1',
 	ALARM_LOG: 'w2w_ai_station_alarm_log_v1',
+	COLOR_SCALE: 'w2w_ai_wind_color_scale_v1',
 };
+
+export const WIND_COLOR_PRESETS = {
+	standard: [
+		{fromKmh: 0, color: '#34d399', label: 'Schwach'},
+		{fromKmh: 10, color: '#38bdf8', label: 'Mässig'},
+		{fromKmh: 20, color: '#fbbf24', label: 'Frisch'},
+		{fromKmh: 32, color: '#fb7185', label: 'Stark'},
+		{fromKmh: 45, color: '#c084fc', label: 'Stürmisch'},
+	],
+	drone: [
+		{fromKmh: 0, color: '#34d399', label: 'Ideal'},
+		{fromKmh: 12, color: '#fbbf24', label: 'Vorsicht'},
+		{fromKmh: 20, color: '#fb923c', label: 'Grenzbereich'},
+		{fromKmh: 26, color: '#ef4444', label: 'Zu stark'},
+		{fromKmh: 38, color: '#c084fc', label: 'Sturm'},
+	],
+	paragliding: [
+		{fromKmh: 0, color: '#38bdf8', label: 'Sehr wenig'},
+		{fromKmh: 6, color: '#34d399', label: 'Startbar'},
+		{fromKmh: 22, color: '#fbbf24', label: 'Kräftig'},
+		{fromKmh: 28, color: '#ef4444', label: 'Zu stark'},
+		{fromKmh: 40, color: '#c084fc', label: 'Gefährlich'},
+	],
+	kite: [
+		{fromKmh: 0, color: '#94a3b8', label: 'Zu wenig'},
+		{fromKmh: 15, color: '#38bdf8', label: 'Leichtwind'},
+		{fromKmh: 22, color: '#34d399', label: 'Optimal'},
+		{fromKmh: 36, color: '#fb923c', label: 'Stark'},
+		{fromKmh: 50, color: '#ef4444', label: 'Überpowert'},
+	],
+};
+
+let _cachedColorScale = null;
 
 const MAX_HISTORY = 40;
 
@@ -320,6 +354,61 @@ export function clearAlarmLog() {
 	return [];
 }
 
+// --- Custom Wind Speed Color Scale ---
+
+export function normalizeWindColorScale(stops) {
+	const fallback = WIND_COLOR_PRESETS.standard.map((s) => ({...s}));
+	if (!Array.isArray(stops) || stops.length < 2) return fallback;
+
+	const cleaned = stops
+		.slice(0, 7)
+		.map((s, idx) => {
+			const hex = /^#[0-9a-fA-F]{6}$/.test(String(s?.color || ''))
+				? String(s.color)
+				: fallback[idx % fallback.length].color;
+			const num = Number(s?.fromKmh);
+			return {
+				fromKmh: idx === 0 ? 0 : Math.max(1, Math.min(200, Math.round(Number.isFinite(num) ? num : idx * 10))),
+				color: hex,
+				label: String(s?.label || '').trim() || `Ab ${Math.round(num || 0)} km/h`,
+			};
+		});
+
+	// Keep index 0 anchored at 0 km/h and sort remaining thresholds ascending
+	const first = {...cleaned[0], fromKmh: 0};
+	const rest = cleaned.slice(1).sort((a, b) => a.fromKmh - b.fromKmh);
+
+	// Ensure strictly increasing thresholds for clean non-overlapping ranges
+	let prev = 0;
+	for (const item of rest) {
+		if (item.fromKmh <= prev) {
+			item.fromKmh = prev + 1;
+		}
+		prev = item.fromKmh;
+	}
+	return [first, ...rest];
+}
+
+export function getWindColorScale() {
+	if (_cachedColorScale) return _cachedColorScale;
+	const stored = safeRead(KEYS.COLOR_SCALE, null);
+	_cachedColorScale = stored
+		? normalizeWindColorScale(stored)
+		: WIND_COLOR_PRESETS.standard.map((s) => ({...s}));
+	return _cachedColorScale;
+}
+
+export function saveWindColorScale(stops) {
+	const normalized = normalizeWindColorScale(stops);
+	_cachedColorScale = normalized;
+	safeWrite(KEYS.COLOR_SCALE, normalized);
+	return normalized;
+}
+
+export function resetWindColorScale() {
+	return saveWindColorScale(WIND_COLOR_PRESETS.standard);
+}
+
 // --- Preferences ---
 
 export function getPrefs() {
@@ -336,6 +425,8 @@ export function getPrefs() {
 		overlayOpacity: 0.72,
 		homespotsCollapsed: false,
 		showStations: false,
+		showTakeoffs: false,
+		showLandings: false,
 		alarmSound: true,
 		...safeRead(KEYS.PREFS, {}),
 	};
