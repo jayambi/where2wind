@@ -42,7 +42,7 @@ function renderWindPoints(response) {
 			.bindPopup(
 				`<b>${p.speed_kmh} km/h</b> (${p.speed_ms} m/s)<br>` +
 				`Richtung: ${p.direction_deg}°<br>` +
-				`Distanz: ${p.distance_m} m<br>` +
+				(p.distance_m != null ? `Distanz: ${p.distance_m} m<br>` : '') +
 				`<small>${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</small>`
 			)
 			.addTo(resultsLayer);
@@ -133,7 +133,7 @@ const compassHead = document.getElementById('compass-head');
 const compassLabel = document.getElementById('compass-label');
 
 const COMPASS_RADIUS = 85;
-const MAX_COMPASS_SPEED_KMH = 60;
+const MAX_COMPASS_SPEED_KMH = 80;
 
 function polarToXY(deg, r) {
 	const rad = ((deg - 90) * Math.PI) / 180;
