@@ -73,8 +73,6 @@ def user_request(
         windFilter = WindFilter(requested_data, [latitude, longitude], radius, wind_speed_max, wind_speed_min, wind_direction, wind_direction_deviation )
         widndata = windFilter.apply()
 
-
-
     return {
         "params": {
             "current_time": current_time,
