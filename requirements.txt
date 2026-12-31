@@ -10,5 +10,5 @@ fastapi[standard]
 earthkit-data>=1.0,<2
 meteodata-lab>=0.8.2,<0.9
 
-# Jupyter notebooks
+# Jupyter notebooks, who wants Jupyter notebooks anyways man :(
 ipykernel>=7.4,<8
