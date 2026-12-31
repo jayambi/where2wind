@@ -6,11 +6,10 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.search import WindFilter
 from app.wind import WindDataHandler
-from app.search import WindFilter 
 
 windData = WindDataHandler(debug=True)
-
 
 
 @asynccontextmanager
