@@ -2,7 +2,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import numpy as np
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,8 +11,10 @@ from app.wind import WindDataHandler as wdh
 from test.filter import (
     filter_data,  # Maybe we should change this to a class later? #TODO: Flo
 )
+from app.search import WindFilter
+from app.wind import WindDataHandler
 
-windData = wdh(debug=True)
+windData = WindDataHandler(debug=True)
 
 
 @asynccontextmanager
@@ -50,16 +51,16 @@ def test_query(q: str = ""):
 
 @app.get("/user/request")
 def user_request(
-    latitude: float | None = None,
-    longitude: float | None = None,
+    latitude: float | None = 46.84986,
+    longitude: float | None = 9.53287,
     altitude: float | None = None,
-    wind_speed_max: float | None = None,
-    wind_speed_min: float | None = None,
-    wind_direction: float | None = None,
-    wind_direction_deviation: float | None = None,
+    wind_speed_max: float | None = 60,
+    wind_speed_min: float | None = 0,
+    wind_direction: float | None = 0,
+    wind_direction_deviation: float | None = 180,
     target_time: datetime | None = None,
-    hour_offset: int | None = None,
-    radius: float | None = None,
+    hour_offset: int | None = 0,
+    radius: float | None = 10000,
 ):
     current_time = datetime.now()
     if target_time is not None:
@@ -71,36 +72,21 @@ def user_request(
 
     # Always floor to the next smaller full hour (e.g. 13:45 -> 13:00)
     requested_time = raw_time.replace(minute=0, second=0, microsecond=0)
+    requested_data = windData.get_wind_data(requested_time)
 
-    raw = windData.get_wind_data(requested_time)
-    # i did none as fallback if there is no data :) just discard the request
-    if raw is None or latitude is None or longitude is None or radius is None:
-        points = []
+    if requested_data is None:
+        widndata = []
     else:
-        # Call filter_data with the given params from frontend, and dat is the cached from windDataHandler not grib path
-        arr = filter_data(
-            data_source=raw,
-            center=np.array([latitude, longitude]),
-            radius=radius,
-            max_kmh=wind_speed_max if wind_speed_max is not None else 999.0,
-            min_kmh=wind_speed_min if wind_speed_min is not None else 0.0,
-            wind_dir=wind_direction if wind_direction is not None else 0.0,
-            wind_dev=(
-                wind_direction_deviation
-                if wind_direction_deviation is not None
-                else 180.0
-            ),
+        windFilter = WindFilter(
+            requested_data,
+            [latitude, longitude],
+            radius,
+            wind_speed_max,
+            wind_speed_min,
+            wind_direction,
+            wind_direction_deviation,
         )
-        points = [
-            {
-                "lon": float(lon),
-                "lat": float(lat),
-                "speed_kmh": round(float(speed), 1),
-                "speed_ms": round(float(speed) / 3.6, 2),
-                "direction_deg": round(float(direction), 1),
-            }
-            for lon, lat, speed, direction in arr
-        ]
+        widndata = windFilter.apply()
 
     return {
         "params": {
@@ -115,5 +101,5 @@ def user_request(
             "wind_speed_max": wind_speed_max,
             "radius": radius,
         },
-        "data": points,
+        "data": widndata,
     }
