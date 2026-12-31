@@ -41,12 +41,15 @@ export class WindMap {
 		onMapPick = () => {},
 		onHomespotClick = () => {},
 		onSavePointAsHomespot = () => {},
+		onStationClick = () => {},
 	} = {}) {
 		this.onMapPick = onMapPick;
 		this.onHomespotClick = onHomespotClick;
 		this.onSavePointAsHomespot = onSavePointAsHomespot;
+		this.onStationClick = onStationClick;
 		this.inspectMode = false;
 		this.overlayOpacity = initialOpacity;
+		this.stationsVisible = false;
 
 		this.map = L.map(containerId, {
 			center: [46.8182, 8.2275],
@@ -72,6 +75,7 @@ export class WindMap {
 		this.selectionLayer = L.layerGroup().addTo(this.map);
 		this.resultsLayer = L.layerGroup().addTo(this.map);
 		this.homespotsLayer = L.layerGroup().addTo(this.map);
+		this.stationsLayer = L.layerGroup();
 		this.canvasRenderer = L.canvas({padding: 0.5});
 
 		this._bindMapEvents();
@@ -375,6 +379,55 @@ export class WindMap {
 			});
 			marker.on('click', () => this.onHomespotClick(spot));
 			marker.addTo(this.homespotsLayer);
+		}
+	}
+
+	setStationsVisible(visible) {
+		this.stationsVisible = Boolean(visible);
+		if (this.stationsVisible) {
+			if (!this.map.hasLayer(this.stationsLayer)) {
+				this.stationsLayer.addTo(this.map);
+			}
+		} else if (this.map.hasLayer(this.stationsLayer)) {
+			this.map.removeLayer(this.stationsLayer);
+		}
+	}
+
+	renderStationMarkers(stations, alarmCodes = new Set(), activeAbbr = null) {
+		this.stationsLayer.clearLayers();
+		for (const st of stations) {
+			const cur = st.current;
+			const wind = cur?.wind_kmh;
+			const dir = cur?.direction_deg;
+			const color = wind != null ? speedToColor(wind) : '#94a3b8';
+			const speedText = wind != null ? `${Math.round(wind)}` : '—';
+			const hasAlarm = alarmCodes.has(st.abbr);
+			const isActive = st.abbr === activeAbbr;
+
+			const arrowHtml = dir != null
+				? `<svg class="st-pin-arrow" width="11" height="11" viewBox="-10 -10 20 20" style="transform: rotate(${dir}deg)"><path d="M 0 -7 L 4.5 5.5 L 0 2.5 L -4.5 5.5 Z" fill="${color}"/></svg>`
+				: '';
+
+			const icon = L.divIcon({
+				className: 'w2w-station-pin-wrap',
+				html: `
+					<div class="w2w-station-pin ${isActive ? 'is-active' : ''} ${hasAlarm ? 'has-alarm' : ''}" title="${escapeHtml(st.name)} (${escapeHtml(st.abbr)}) · ${wind != null ? `${wind} km/h` : 'Keine Winddaten'}">
+						${arrowHtml}
+						<span class="st-pin-code">${escapeHtml(st.abbr)}</span>
+						<span class="st-pin-spd" style="color:${color}">${speedText}</span>
+						${hasAlarm ? '<span class="st-pin-bell" aria-label="Alarm aktiv">🔔</span>' : ''}
+					</div>
+				`,
+				iconSize: [74, 24],
+				iconAnchor: [37, 12],
+			});
+
+			const marker = L.marker([st.latitude, st.longitude], {
+				icon,
+				zIndexOffset: isActive ? 950 : hasAlarm ? 800 : 600,
+			});
+			marker.on('click', () => this.onStationClick(st));
+			marker.addTo(this.stationsLayer);
 		}
 	}
 

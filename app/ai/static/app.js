@@ -6,6 +6,7 @@
 
 import {WindCompass, degToCardinal, kmhToBeaufort} from './compass.js';
 import {WindMap, speedToColor} from './map.js';
+import {StationsManager} from './stations.js';
 import {
 	addOrUpdateHomespot,
 	clearSearchHistory,
@@ -71,6 +72,7 @@ class Where2WindApp {
 		this._cacheDom();
 		this._applyTheme(this.prefs.theme);
 		this._initMap();
+		this._initStationsManager();
 		this._initCompass();
 		this._populateFallbackTimes();
 		this._bindUIEvents();
@@ -98,6 +100,7 @@ class Where2WindApp {
 
 			tabBtns: document.querySelectorAll('.dock-tab'),
 			tabFilter: document.getElementById('tab-filter'),
+			tabStations: document.getElementById('tab-stations'),
 			tabHistory: document.getElementById('tab-history'),
 			historyCountBadge: document.getElementById('history-count-badge'),
 
@@ -139,6 +142,8 @@ class Where2WindApp {
 			historyList: document.getElementById('history-list'),
 
 			airspaceChips: document.querySelectorAll('.airspace-chip[data-overlay]'),
+			stationsMapChip: document.getElementById('stations-map-chip'),
+			stationsLayerCheck: document.getElementById('stations-layer-check'),
 			droneInspectBtn: document.getElementById('drone-inspect-btn'),
 			layersToggle: document.getElementById('layers-drawer-toggle'),
 			layersPopover: document.getElementById('layers-popover'),
@@ -198,6 +203,9 @@ class Where2WindApp {
 			onHomespotClick: (spot) => {
 				this._selectHomespot(spot);
 			},
+			onStationClick: (station) => {
+				this.stationsManager?.selectStation(station.abbr, {flyTo: false, openTab: true});
+			},
 			onSavePointAsHomespot: (point) => {
 				const state = this.compass.getState();
 				this._openHomespotModal({
@@ -214,6 +222,33 @@ class Where2WindApp {
 				});
 			},
 		});
+	}
+
+	_initStationsManager() {
+		this.stationsManager = new StationsManager({
+			windMap: this.windMap,
+			getRefCoords: () => ({
+				lat: parseFloat(this.el.inputLat.value),
+				lon: parseFloat(this.el.inputLon.value),
+			}),
+			onToast: (msg) => this._showToast(msg),
+			onOpenStationsTab: () => {
+				document.getElementById('tab-btn-stations')?.click();
+				this.el.dock.classList.add('is-mobile-open');
+				this.el.mobileBackdrop.hidden = false;
+			},
+			onEnsureStationsVisible: () => {
+				this.prefs = savePrefs({showStations: true});
+				this.windMap.setStationsVisible(true);
+				this._syncLayerControlsFromPrefs();
+			},
+			getSoundEnabled: () => this.prefs.alarmSound !== false,
+		});
+
+		if (this.prefs.showStations) {
+			this.windMap.setStationsVisible(true);
+			this.stationsManager.loadStations();
+		}
 	}
 
 	_initCompass() {
@@ -274,7 +309,7 @@ class Where2WindApp {
 		});
 		this.el.mobileBackdrop.addEventListener('click', closeMobileDock);
 
-		// Dock tabs (Filter vs History)
+		// Dock tabs (Kompass vs Stationen vs Verlauf)
 		this.el.tabBtns.forEach((btn) => {
 			btn.addEventListener('click', () => {
 				const target = btn.dataset.tab;
@@ -284,7 +319,11 @@ class Where2WindApp {
 					b.setAttribute('aria-selected', String(active));
 				});
 				this.el.tabFilter.hidden = target !== 'filter';
+				this.el.tabStations.hidden = target !== 'stations';
 				this.el.tabHistory.hidden = target !== 'history';
+				if (target === 'stations' && !this.stationsManager.stationsLoaded) {
+					this.stationsManager.loadStations();
+				}
 				if (target === 'history') {
 					this._renderHistoryList();
 					this.el.historyFilterInput.focus();
@@ -413,6 +452,21 @@ class Where2WindApp {
 			});
 		});
 
+		const setStationsVisible = (visible) => {
+			this.prefs = savePrefs({showStations: Boolean(visible)});
+			this.windMap.setStationsVisible(Boolean(visible));
+			this._syncLayerControlsFromPrefs();
+			if (visible && !this.stationsManager.stationsLoaded) {
+				this.stationsManager.loadStations();
+			}
+		};
+		this.el.stationsMapChip.addEventListener('click', () => {
+			setStationsVisible(!this.prefs.showStations);
+		});
+		this.el.stationsLayerCheck.addEventListener('change', () => {
+			setStationsVisible(this.el.stationsLayerCheck.checked);
+		});
+
 		this.el.overlayChecks.forEach((chk) => {
 			chk.addEventListener('change', () => {
 				this._setOverlayEnabled(chk.dataset.overlayCheck, chk.checked);
@@ -530,6 +584,8 @@ class Where2WindApp {
 		this.el.overlayChecks.forEach((chk) => {
 			chk.checked = Boolean(this.prefs.overlays[chk.dataset.overlayCheck]);
 		});
+		this.el.stationsMapChip.classList.toggle('is-active', Boolean(this.prefs.showStations));
+		this.el.stationsLayerCheck.checked = Boolean(this.prefs.showStations);
 		const pct = Math.round((this.prefs.overlayOpacity ?? 0.72) * 100);
 		this.el.opacityRange.value = String(pct);
 		this.el.opacityLabel.textContent = `${pct}%`;

@@ -72,9 +72,12 @@
 		</div>
 
 		<!-- Dock Navigation Tabs -->
-		<div class="dock-tabs" role="tablist">
+		<div class="dock-tabs dock-tabs-3" role="tablist">
 			<button id="tab-btn-filter" class="dock-tab is-active" type="button" role="tab" aria-selected="true" data-tab="filter">
-				Wind & Kompass
+				Kompass
+			</button>
+			<button id="tab-btn-stations" class="dock-tab" type="button" role="tab" aria-selected="false" data-tab="stations">
+				Stationen <span id="stations-alarm-badge" class="tab-badge alarm" hidden>0</span>
 			</button>
 			<button id="tab-btn-history" class="dock-tab" type="button" role="tab" aria-selected="false" data-tab="history">
 				Verlauf <span id="history-count-badge" class="tab-badge">0</span>
@@ -202,7 +205,98 @@
 			</section>
 		</div>
 
-		<!-- TAB 2: Searchable History (LocalStorage) -->
+		<!-- TAB 2: MeteoSwiss Messstationen (Live, History, Trend & Push Alarme) -->
+		<div id="tab-stations" class="dock-body" role="tabpanel" hidden>
+			<div class="stations-toolbar">
+				<div class="search-input-row compact">
+					<svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+					<input
+						id="station-search-input"
+						type="search"
+						placeholder="Station suchen (z. B. Chur, SAE, GR)…"
+						aria-label="Messstationen filtern"
+					>
+				</div>
+				<div class="stations-toolbar-row">
+					<select id="station-sort-select" class="glass-select compact" aria-label="Sortierung">
+						<option value="nearest">Nächste zuerst</option>
+						<option value="windiest">Windstärkste</option>
+						<option value="name">Alphabetisch</option>
+					</select>
+					<button id="refresh-stations-btn" class="icon-btn small" type="button" title="Messwerte aktualisieren" aria-label="Messstationen aktualisieren">
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+					</button>
+				</div>
+			</div>
+
+			<!-- Station List -->
+			<div id="stations-list" class="stations-list"></div>
+
+			<!-- Selected Station Detail, History Chart & Trends -->
+			<section id="station-detail-view" class="station-detail-view" hidden>
+				<div class="st-detail-top">
+					<button id="station-back-btn" class="mini-step-btn" type="button">‹ Alle Stationen</button>
+					<div class="st-detail-actions">
+						<button id="st-detail-fly-btn" class="mini-step-btn" type="button" title="Auf Karte anzeigen">📍 Karte</button>
+						<button id="st-detail-alarm-btn" class="mini-pill-btn" type="button">🔔 Alarm</button>
+						<button id="st-detail-refresh-btn" class="icon-btn small" type="button" title="Aktualisieren">↻</button>
+					</div>
+				</div>
+				<div class="st-detail-header">
+					<h3 id="st-detail-name">Station</h3>
+					<div id="st-detail-meta" class="mono-muted"></div>
+				</div>
+
+				<div id="st-detail-kpis" class="st-kpi-grid"></div>
+
+				<!-- Chart Controls + Interactive SVG Chart -->
+				<div class="st-chart-card">
+					<div class="st-chart-controls">
+						<div class="seg-group">
+							<button type="button" class="st-metric-btn is-active" data-chart-metric="wind">Wind</button>
+							<button type="button" class="st-metric-btn" data-chart-metric="temp">Temp</button>
+							<button type="button" class="st-metric-btn" data-chart-metric="pressure">Druck</button>
+						</div>
+						<div class="seg-group">
+							<button type="button" class="st-hours-btn" data-hours="6">6h</button>
+							<button type="button" class="st-hours-btn" data-hours="12">12h</button>
+							<button type="button" class="st-hours-btn is-active" data-hours="24">24h</button>
+							<button type="button" class="st-hours-btn" data-hours="48">48h</button>
+						</div>
+					</div>
+					<div id="st-chart-wrap" class="st-chart-wrap"></div>
+				</div>
+
+				<!-- Multi-Window Trend Development Table -->
+				<div id="st-trend-summary" class="st-trend-card"></div>
+			</section>
+
+			<!-- Alarms & Push Notifications Section -->
+			<section class="alarms-panel" aria-label="Messstationen Alarme und Push-Benachrichtigungen">
+				<div class="alarms-panel-head">
+					<div class="alarms-title-row">
+						<span class="section-label">🔔 Alarme & Push</span>
+						<span id="push-perm-badge" class="micro-pill">Push prüfen…</span>
+					</div>
+					<div class="alarms-btn-row">
+						<button id="enable-push-btn" class="mini-pill-btn" type="button" hidden>Push erlauben</button>
+						<button id="test-push-btn" class="mini-step-btn" type="button" title="Test-Benachrichtigung senden">Test</button>
+						<button id="check-alarms-now-btn" class="mini-step-btn" type="button" title="Alle Alarme jetzt gegen Live-Daten prüfen">Prüfen</button>
+						<button id="add-alarm-btn" class="mini-pill-btn" type="button">+ Alarm</button>
+					</div>
+				</div>
+				<div id="alarms-list" class="alarms-list"></div>
+				<div id="alarm-log-wrap" class="alarm-log-wrap" hidden>
+					<div class="history-meta-row">
+						<span class="section-label">Ausgelöste Alarme</span>
+						<button id="clear-alarm-log-btn" class="text-danger-btn" type="button">Leeren</button>
+					</div>
+					<div id="alarm-log-list" class="alarm-log-list"></div>
+				</div>
+			</section>
+		</div>
+
+		<!-- TAB 3: Searchable History (LocalStorage) -->
 		<div id="tab-history" class="dock-body" role="tabpanel" hidden>
 			<div class="history-toolbar">
 				<div class="search-input-row compact">
@@ -225,7 +319,11 @@
 
 	<!-- Top-Right Floating Airspace & Drone Layer Bar -->
 	<div class="top-right-controls">
-		<div class="quick-airspace-bar glass-panel" aria-label="Schnellauswahl Drohnen- und Luftraumkarten">
+		<div class="quick-airspace-bar glass-panel" aria-label="Schnellauswahl Drohnen-, Luftraum- und Stationskarten">
+			<button id="stations-map-chip" class="airspace-chip" type="button" title="MeteoSwiss Messstationen auf der Karte ein-/ausblenden">
+				<span class="chip-dot stations"></span>
+				<span>Messstationen</span>
+			</button>
 			<button class="airspace-chip" type="button" data-overlay="drone" title="BAZL Drohnen-Einschränkungen (UAS-Zonen)">
 				<span class="chip-dot drone"></span>
 				<span>Drohnenkarte</span>
@@ -260,7 +358,11 @@
 			</div>
 
 			<div class="popover-section">
-				<div class="section-label">Drohnen & Luftraum (BAZL / Skyguide)</div>
+				<div class="section-label">Drohnen, Luftraum & Stationen</div>
+				<label class="layer-toggle-row">
+					<input id="stations-layer-check" type="checkbox">
+					<span><strong>MeteoSwiss Messstationen</strong><small>~158 Live-Stationen (Wind, Böen, Verlauf & Trends)</small></span>
+				</label>
 				<label class="layer-toggle-row">
 					<input type="checkbox" data-overlay-check="drone">
 					<span><strong>Drohnen-Einschränkungen</strong><small>Offizielle BAZL UAS-Zonen (Sperr- & Bewilligungsgebiete)</small></span>
@@ -399,6 +501,71 @@
 			</form>
 		</div>
 	</div>
+
+	<!-- Station Alarm Create/Edit Modal -->
+	<div id="alarm-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="alarm-modal-title">
+		<div class="glass-panel modal-card">
+			<div class="modal-header">
+				<h3 id="alarm-modal-title">Neuen Stations-Alarm erstellen</h3>
+				<button id="alarm-modal-close" class="icon-btn small" type="button" aria-label="Schliessen">✕</button>
+			</div>
+			<form id="alarm-modal-form" class="modal-form">
+				<input id="alarm-id" type="hidden">
+				<label class="modal-field">
+					<span>Messstation (MeteoSwiss SMN)</span>
+					<select id="alarm-station-select" class="glass-select" required></select>
+				</label>
+				<div class="modal-row-2">
+					<label class="modal-field">
+						<span>Messgrösse</span>
+						<select id="alarm-metric-select" class="glass-select">
+							<option value="wind_kmh">Windmittel (km/h)</option>
+							<option value="gust_kmh">Böenspitzen (km/h)</option>
+							<option value="direction_deg">Windrichtung (°)</option>
+							<option value="temp_c">Temperatur (°C)</option>
+							<option value="pressure_qnh_hpa">Luftdruck QNH (hPa)</option>
+						</select>
+					</label>
+					<label class="modal-field">
+						<span>Auslösebedingung</span>
+						<select id="alarm-condition-select" class="glass-select">
+							<option value="value_above">Wert ≥ Schwelle</option>
+							<option value="value_below">Wert ≤ Schwelle</option>
+							<option value="change_abs">Veränderung |Δ| zu gross</option>
+							<option value="change_up">Starker Anstieg (Δ ≥ +)</option>
+							<option value="change_down">Starker Abfall (Δ ≤ -)</option>
+						</select>
+					</label>
+				</div>
+				<div class="modal-row-2">
+					<label class="modal-field">
+						<span>Schwellenwert (<span id="alarm-threshold-unit">km/h</span>)</span>
+						<input id="alarm-threshold-input" type="number" step="0.5" min="0" value="25" required>
+					</label>
+					<label class="modal-field">
+						<span>Cooldown (Min.)</span>
+						<input id="alarm-cooldown-input" type="number" step="1" min="1" max="360" value="15" required>
+					</label>
+				</div>
+				<label id="alarm-window-row" class="modal-field" hidden>
+					<span>Zeitfenster für Veränderung (Trend / Δ)</span>
+					<select id="alarm-window-select" class="glass-select">
+						<option value="10m">Letzte 10 Minuten</option>
+						<option value="30m">Letzte 30 Minuten</option>
+						<option value="1h" selected>Letzte 1 Stunde</option>
+						<option value="3h">Letzte 3 Stunden</option>
+					</select>
+				</label>
+				<div class="modal-footer">
+					<button id="alarm-modal-cancel" class="secondary-btn" type="button">Abbrechen</button>
+					<button class="primary-cta compact" type="submit">🔔 Alarm aktivieren</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<!-- Floating In-App Push Alert Stack -->
+	<div id="push-alert-stack" class="push-alert-stack" aria-live="assertive"></div>
 
 	<!-- Subtle Toast Notification -->
 	<div id="toast" class="toast" hidden role="status" aria-live="polite"></div>

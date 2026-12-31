@@ -9,6 +9,8 @@ const KEYS = {
 	HISTORY: 'w2w_ai_search_history_v1',
 	HOMESPOTS: 'w2w_ai_homespots_v1',
 	PREFS: 'w2w_ai_prefs_v1',
+	ALARMS: 'w2w_ai_station_alarms_v1',
+	ALARM_LOG: 'w2w_ai_station_alarm_log_v1',
 };
 
 const MAX_HISTORY = 40;
@@ -231,6 +233,93 @@ export function isLocationHomespot(lat, lon) {
 	) || null;
 }
 
+// --- Station Alarms & Trigger Log ---
+
+export function getStationAlarms() {
+	const items = safeRead(KEYS.ALARMS, []);
+	return Array.isArray(items) ? items : [];
+}
+
+export function addOrUpdateStationAlarm(alarm) {
+	const alarms = getStationAlarms();
+	const idx = alarms.findIndex((a) => a.id === alarm.id);
+	const normalized = {
+		id: alarm.id || generateId('alarm'),
+		stationAbbr: String(alarm.stationAbbr || '').trim().toUpperCase(),
+		stationName: String(alarm.stationName || alarm.stationAbbr || '').trim(),
+		metric: alarm.metric || 'wind_kmh',
+		condition: alarm.condition || 'value_above', // value_above | value_below | change_abs | change_up | change_down
+		threshold: Number(alarm.threshold),
+		window: alarm.window || '1h', // 10m | 30m | 1h | 3h
+		cooldownMin: Math.max(1, Number(alarm.cooldownMin) || 15),
+		enabled: alarm.enabled !== false,
+		lastTriggeredAt: alarm.lastTriggeredAt || null,
+		lastTriggerText: alarm.lastTriggerText || null,
+		createdAt: alarm.createdAt || new Date().toISOString(),
+	};
+
+	if (idx >= 0) {
+		alarms[idx] = normalized;
+	} else {
+		alarms.unshift(normalized);
+	}
+	safeWrite(KEYS.ALARMS, alarms);
+	return {alarms, alarm: normalized};
+}
+
+export function toggleStationAlarm(id) {
+	const alarms = getStationAlarms().map((a) =>
+		a.id === id ? {...a, enabled: !a.enabled} : a
+	);
+	safeWrite(KEYS.ALARMS, alarms);
+	return alarms;
+}
+
+export function markAlarmTriggered(id, triggerText) {
+	const nowIso = new Date().toISOString();
+	const alarms = getStationAlarms().map((a) =>
+		a.id === id ? {...a, lastTriggeredAt: nowIso, lastTriggerText: triggerText} : a
+	);
+	safeWrite(KEYS.ALARMS, alarms);
+	return alarms;
+}
+
+export function resetAlarmCooldown(id) {
+	const alarms = getStationAlarms().map((a) =>
+		a.id === id ? {...a, lastTriggeredAt: null} : a
+	);
+	safeWrite(KEYS.ALARMS, alarms);
+	return alarms;
+}
+
+export function removeStationAlarm(id) {
+	const next = getStationAlarms().filter((a) => a.id !== id);
+	safeWrite(KEYS.ALARMS, next);
+	return next;
+}
+
+export function getAlarmLog() {
+	const items = safeRead(KEYS.ALARM_LOG, []);
+	return Array.isArray(items) ? items : [];
+}
+
+export function appendAlarmLog(entry) {
+	const log = getAlarmLog();
+	log.unshift({
+		id: generateId('log'),
+		triggeredAt: new Date().toISOString(),
+		...entry,
+	});
+	const trimmed = log.slice(0, 30);
+	safeWrite(KEYS.ALARM_LOG, trimmed);
+	return trimmed;
+}
+
+export function clearAlarmLog() {
+	safeWrite(KEYS.ALARM_LOG, []);
+	return [];
+}
+
 // --- Preferences ---
 
 export function getPrefs() {
@@ -246,6 +335,8 @@ export function getPrefs() {
 		},
 		overlayOpacity: 0.72,
 		homespotsCollapsed: false,
+		showStations: false,
+		alarmSound: true,
 		...safeRead(KEYS.PREFS, {}),
 	};
 }
