@@ -3,7 +3,6 @@
 import numpy as np
 
 
-
 class WindFilter:
     def __init__(self, wind_data, center, radius, max_kmh, min_kmh, wind_dir, wind_dev):
 
@@ -15,11 +14,12 @@ class WindFilter:
         if wind_dev > 180:
             raise ValueError("wind deviation cannot surpass 180°")
         if wind_dev < 0:
-            raise ValueError("wind deviation cannot be smaller than 0°, this would be too accurate. think again.")
+            raise ValueError(
+                "wind deviation cannot be smaller than 0°, this would be too accurate. think again."
+            )
 
-
-        self.speed_kmh = wind_data['speed'] *3.6
-        self.direction = wind_data['direction']
+        self.speed_kmh = wind_data["speed"] * 3.6
+        self.direction = wind_data["direction"]
         self._center = center
         self._radius = radius
         self._max_kmh = max_kmh
@@ -40,13 +40,20 @@ class WindFilter:
         self.lat0, self.lon0 = np.radians(self._center)
 
         # Hafersine algo from lat/lon to distence
-        a = np.sin((self.lat - self.lat0) / 2) ** 2 + np.cos(self.lat0) * np.cos(self.lat) * np.sin((self.lon - self.lon0) / 2) ** 2
+        a = (
+            np.sin((self.lat - self.lat0) / 2) ** 2
+            + np.cos(self.lat0)
+            * np.cos(self.lat)
+            * np.sin((self.lon - self.lon0) / 2) ** 2
+        )
         self.distance = 2 * self._EARTH_RADIUS * np.arcsin(np.sqrt(a))
 
         self.area_mask = self.distance <= self._radius
 
     def _speed_mask(self):  # min/max
-        self.speed_mask = (self.speed_kmh.values >= self._min_kmh) & (self.speed_kmh.values <= self._max_kmh)
+        self.speed_mask = (self.speed_kmh.values >= self._min_kmh) & (
+            self.speed_kmh.values <= self._max_kmh
+        )
 
     def _direction_mask(self):
         upper_direction_bound = (self._wind_dir + self._wind_dev) % 360
@@ -55,14 +62,18 @@ class WindFilter:
             self.dir_mask = self.direction < 360
         else:
             if lower_direction_bound <= upper_direction_bound:
-                self.dir_mask = (self.direction >= lower_direction_bound) & (self.direction <= upper_direction_bound)
+                self.dir_mask = (self.direction >= lower_direction_bound) & (
+                    self.direction <= upper_direction_bound
+                )
             else:
-                self.dir_mask = (self.direction >= lower_direction_bound) | (self.direction <= upper_direction_bound)
+                self.dir_mask = (self.direction >= lower_direction_bound) | (
+                    self.direction <= upper_direction_bound
+                )
 
     def apply(self):
         mask = self.area_mask & self.speed_mask & self.dir_mask
 
-        #to hijack flos return dict
+        # to hijack flos return dict
         lat_vals = self.speed_kmh.lat.values[mask]
         lon_vals = self.speed_kmh.lon.values[mask]
         dist_vals = self.distance[mask]
@@ -78,5 +89,7 @@ class WindFilter:
                 "speed_kmh": round(float(sp), 1),
                 "direction_deg": round(float(di), 1),
             }
-            for la, lo, dist, sp, di in zip(lat_vals, lon_vals, dist_vals, speed_vals, dir_vals)
+            for la, lo, dist, sp, di in zip(
+                lat_vals, lon_vals, dist_vals, speed_vals, dir_vals
+            )
         ]

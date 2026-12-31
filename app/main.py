@@ -46,7 +46,7 @@ def test_query(q: str = ""):
 @app.get("/user/request")
 def user_request(
     latitude: float | None = 46.84986,
-    longitude: float | None =  9.53287,
+    longitude: float | None = 9.53287,
     altitude: float | None = None,
     wind_speed_max: float | None = 60,
     wind_speed_min: float | None = 0,
@@ -60,7 +60,9 @@ def user_request(
     if target_time is not None:
         raw_time = target_time
     else:
-        raw_time = current_time + timedelta(hours=hour_offset if hour_offset is not None else 0)
+        raw_time = current_time + timedelta(
+            hours=hour_offset if hour_offset is not None else 0
+        )
 
     # Always floor to the next smaller full hour (e.g. 13:45 -> 13:00)
     requested_time = raw_time.replace(minute=0, second=0, microsecond=0)
@@ -69,7 +71,15 @@ def user_request(
     if requested_data is None:
         widndata = []
     else:
-        windFilter = WindFilter(requested_data, [latitude, longitude], radius, wind_speed_max, wind_speed_min, wind_direction, wind_direction_deviation )
+        windFilter = WindFilter(
+            requested_data,
+            [latitude, longitude],
+            radius,
+            wind_speed_max,
+            wind_speed_min,
+            wind_direction,
+            wind_direction_deviation,
+        )
         widndata = windFilter.apply()
 
     return {
