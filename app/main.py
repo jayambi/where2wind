@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai import register_ai_routes
 from app.search import WindFilter
 from app.wind import WindDataHandler
 
@@ -24,6 +25,7 @@ app = FastAPI(lifespan=lifespan)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+register_ai_routes(app, windData)
 
 
 @app.get("/")
