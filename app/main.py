@@ -7,10 +7,6 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.ai import register_ai_routes
-from app.wind import WindDataHandler as wdh
-from test.filter import (
-    filter_data,  # Maybe we should change this to a class later? #TODO: Flo
-)
 from app.search import WindFilter
 from app.wind import WindDataHandler
 
