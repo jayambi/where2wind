@@ -14,3 +14,4 @@ __pycache__/
 *.pycache
 *.grib2
 ruff.toml
+.ruff_cache
