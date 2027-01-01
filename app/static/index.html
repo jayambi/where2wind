@@ -3,6 +3,7 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>where2wind</title>
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css">
 	<link rel="stylesheet" href="/static/style.css">
 	<script type="importmap">
@@ -10,7 +11,9 @@
 	</script>
 </head>
 <body>
-	<header class="site-header">
+	<div id="map"></div>
+
+	<header class="site-header floating-box">
 		<div>
 			<h1>where2wind</h1>
 			<p>Orte nach Windbedingungen in der Schweiz finden</p>
@@ -20,81 +23,90 @@
 		</nav>
 	</header>
 
-	<main>
-	<form id="search-form">
-		<p>Koordinaten eingeben:</p>
-		<div class="form-row">
-			<div class="field">
-				<label for="latitude">Breitengrad</label>
-				<span><input id="latitude" class="w-coord" type="text" value="46.8499"> °N</span>
-			</div>
-			<div class="field">
-				<label for="longitude">Längengrad</label>
-				<span><input id="longitude" class="w-coord" type="text" value="9.5329"> °E</span>
-			</div>
-			<div class="field">
-				<label for="radius">Radius</label>
-				<span><input id="radius" class="w-radius" type="number" step="100" min="0" value="1000"> m</span>
-			</div>
-			<div class="field">
-				<label for="altitude">Höhe</label>
-				<span><input id="altitude" class="w-sm" type="number" step="1" min="0" value="10"> m</span>
-			</div>
-		</div>
+	<aside class="floating-stack">
+		<details class="floating-box collapsible-box" open>
+			<summary>Suche &amp; Windbedingungen</summary>
+			<form id="search-form">
+				<p>Koordinaten eingeben:</p>
+				<div class="form-row">
+					<div class="field">
+						<label for="latitude">Breitengrad</label>
+						<span><input id="latitude" class="w-coord" type="text" value="46.8499"> °N</span>
+					</div>
+					<div class="field">
+						<label for="longitude">Längengrad</label>
+						<span><input id="longitude" class="w-coord" type="text" value="9.5329"> °E</span>
+					</div>
+					<div class="field">
+						<label for="radius">Radius</label>
+						<span><input id="radius" class="w-radius" type="number" step="100" min="0" value="1000"> m</span>
+					</div>
+					<div class="field">
+						<label for="altitude">Höhe</label>
+						<span><input id="altitude" class="w-sm" type="number" step="1" min="0" value="10"> m</span>
+					</div>
+				</div>
 
-		<p>Windbedingungen eingeben:</p>
-		<div class="form-row">
-			<div class="field">
-				<label for="wind-speed-min">Min. Wind</label>
-				<span><input id="wind-speed-min" class="w-sm" type="number" step="1" min="0" value="0"> km/h</span>
-			</div>
-			<div class="field">
-				<label for="wind-speed-max">Max. Wind</label>
-				<span><input id="wind-speed-max" class="w-sm" type="number" step="1" min="0" max="100" value="30"> km/h</span>
-			</div>
-			<div class="field">
-				<label for="wind-direction">Richtung</label>
-				<span><input id="wind-direction" class="w-sm" type="number" step="1" min="0" max="359" value="270"> °</span>
-			</div>
-			<div class="field">
-				<label for="wind-direction-deviation">Abweichung</label>
-				<span><input id="wind-direction-deviation" class="w-sm" type="number" step="5" min="0" max="180" value="30"> ±°</span>
-			</div>
-			<div class="field">
-				<label for="target-time">Zeitpunkt</label>
-				<select id="target-time" title="Zeitpunkt wählen (24h)"></select>
-			</div>
-			<button type="submit">Abfragen</button>
-		</div>
-		<div style="display: flex; align-items: center; gap: 12px; margin: 10px 0;">
-		<svg id="wind-compass" width="180" height="180" viewBox="-100 -100 200 200" style="cursor: pointer; user-select: none; touch-action: none;">
-			<circle cx="0" cy="0" r="85" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
-			<circle cx="0" cy="0" r="56" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
-			<circle cx="0" cy="0" r="28" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
-			<text x="0" y="-89" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">N</text>
-			<text x="91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">O</text>
-			<text x="0" y="98" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">S</text>
-			<text x="-91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">W</text>
-			<path id="compass-sector" fill="rgba(51, 136, 255, 0.25)" stroke="rgba(51, 136, 255, 0.6)" stroke-width="1" />
-			<line id="compass-arrow" x1="0" y1="0" x2="0" y2="-45" stroke="#e11d48" stroke-width="3" stroke-linecap="round" />
-			<polygon id="compass-head" fill="#e11d48" />
-			<circle cx="0" cy="0" r="4" fill="#334155" />
-		</svg>
-		<div id="compass-label" style="font-family: monospace; font-size: 13px;"></div>
-	</div>
-	</form>
+				<p>Windbedingungen eingeben:</p>
+				<div class="form-row">
+					<div class="field">
+						<label for="wind-speed-min">Min. Wind</label>
+						<span><input id="wind-speed-min" class="w-sm" type="number" step="1" min="0" value="0"> km/h</span>
+					</div>
+					<div class="field">
+						<label for="wind-speed-max">Max. Wind</label>
+						<span><input id="wind-speed-max" class="w-sm" type="number" step="1" min="0" max="100" value="30"> km/h</span>
+					</div>
+					<div class="field">
+						<label for="wind-direction">Richtung</label>
+						<span><input id="wind-direction" class="w-sm" type="number" step="1" min="0" max="359" value="270"> °</span>
+					</div>
+					<div class="field">
+						<label for="wind-direction-deviation">Abweichung</label>
+						<span><input id="wind-direction-deviation" class="w-sm" type="number" step="5" min="0" max="180" value="30"> ±°</span>
+					</div>
+					<div class="field">
+						<label for="target-time">Zeitpunkt</label>
+						<select id="target-time" title="Zeitpunkt wählen (24h)"></select>
+					</div>
+					<button type="submit">Abfragen</button>
+				</div>
 
+				<details class="sub-box" open>
+					<summary>Windkompass</summary>
+					<div class="compass-row">
+						<svg id="wind-compass" width="160" height="160" viewBox="-100 -100 200 200" style="cursor: pointer; user-select: none; touch-action: none;">
+							<circle cx="0" cy="0" r="85" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
+							<circle cx="0" cy="0" r="56" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
+							<circle cx="0" cy="0" r="28" fill="none" stroke="#e2e8f0" stroke-dasharray="3 3" />
+							<text x="0" y="-89" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">N</text>
+							<text x="91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">O</text>
+							<text x="0" y="98" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">S</text>
+							<text x="-91" y="4" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">W</text>
+							<path id="compass-sector" fill="rgba(51, 136, 255, 0.25)" stroke="rgba(51, 136, 255, 0.6)" stroke-width="1" />
+							<line id="compass-arrow" x1="0" y1="0" x2="0" y2="-45" stroke="#e11d48" stroke-width="3" stroke-linecap="round" />
+							<polygon id="compass-head" fill="#e11d48" />
+							<circle cx="0" cy="0" r="4" fill="#334155" />
+						</svg>
+						<div id="compass-label" style="font-family: monospace; font-size: 13px;"></div>
+					</div>
+				</details>
+			</form>
+		</details>
 
-	<details class="result-dropdown">
-		<summary>Returnwerte anzeigen</summary>
-		<pre id="result"></pre>
-	</details>
-	<div id="map"></div>
+		<details class="floating-box collapsible-box result-dropdown">
+			<summary>Returnwerte &amp; Debug</summary>
+			<div class="box-body">
+				<div id="wind-data">
+					<button id="load-wind-data" type="button">Load Wind Data</button>
+					<div id="wind-data-result"></div>
+				</div>
+				<pre id="result"></pre>
+			</div>
+		</details>
+	</aside>
 
-	<div id="wind-data"><button id="load-wind-data">Load Wind Data</button><div id="wind-data-result"></div></div>
-	</main>
-
-	<footer class="site-footer">
+	<footer class="site-footer floating-box">
 		<span>where2wind · FHGR Geoinformationssysteme</span>
 		<span>Daten: MeteoSchweiz · Karte: OpenStreetMap &amp; Leaflet</span>
 	</footer>
